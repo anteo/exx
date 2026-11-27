@@ -3,7 +3,7 @@
 [ (number) (assembly_number) ] @number
 (boolean) @boolean
 (builtin_type) @type.builtin
-(type_name) @type
+[ (type_name) (binding_type) ] @type
 
 [ "if" "else" "do" "while" "repeat" "break" "goto" "return" "keep"
   "extern" "data" "field" "layout" "struct" "const" "origin" "use" "frame" "stack" "clobbers" "asm" ] @keyword

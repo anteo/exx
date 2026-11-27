@@ -2,7 +2,7 @@ import unittest
 
 from exxlang.diagnostics import ExxError
 from exxlang.parser import parse
-from exxlang.syntax import Param
+from exxlang.syntax import Param, RegisterBinding
 
 
 class ParserTests(unittest.TestCase):
@@ -60,3 +60,10 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ExxError, "one register per name") as error:
             parse("f() {\n (left, right) → B\n}")
         self.assertEqual(error.exception.line, 2)
+
+    def test_typed_binding_and_labels(self):
+        proc, = parse("f() { start: A = 1; next:\n name → IY; surface: VIDEO.SURFACE → IY }").procs
+        start, assignment, next_label, ordinary, typed = proc.body
+        self.assertEqual((start.kind, assignment.kind, next_label.kind), ("label", "assign", "label"))
+        self.assertEqual(ordinary.value, (RegisterBinding("name", "IY"),))
+        self.assertEqual(typed.value, (RegisterBinding("surface", "IY", "VIDEO.SURFACE"),))

@@ -360,7 +360,9 @@ own instructions. See [sharing structures with ASM](README.md#sharing-structures
 ### Local register aliases
 
 A local binding gives one register or a tuple of registers a name. Reading an alias reads the
-register’s current value.
+register’s current value. The name is visible from its declaration through
+the end of its block, including nested blocks. Names already in scope cannot
+be redeclared.
 
 ```text
 (cursor, remaining) → (HL, DE)
@@ -369,6 +371,39 @@ cursor += 1
 
 ```asm
     inc hl
+```
+
+### Typed register aliases
+
+Use `name: Layout → IX` or `name: Layout → IY` to give an alias a structure
+layout. The declaration emits no instructions. Use the alias to select fields
+and pass it to parameters with that layout. Aliases of the same register can
+have different layouts. The programmer puts the address of the right
+structure in the register before using an alias.
+Use a newline or semicolon between a label and an untyped alias declaration
+to distinguish it from `name: Layout → IY`.
+
+```text
+(A, B) read_video(context: VID_CTX → IY, address → HL) {
+    keep(IY) {
+        push(HL)
+        pop(IY)
+        surface: VID_SURFACE → IY
+        B = surface->map_id
+    }
+    A = context->config
+}
+```
+
+```asm
+read_video:
+    push iy
+    push hl
+    pop iy
+    ld b, (iy + VID_SURFACE.map_id)
+    pop iy
+    ld a, (iy + VID_CTX.config)
+    ret
 ```
 
 ### Register-pair bytes

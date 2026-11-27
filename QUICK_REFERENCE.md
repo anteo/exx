@@ -22,6 +22,9 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
 - `name → REG` binds a register. A local binding can bind several at once,
   as in `(column, row) → (C, B)`. Use `CF` for carry and `C` for the register.
   The modeled flags are `CF`, `Z`, `S`, `PV`, `HF` and `N`.
+- `surface: VID_SURFACE → IY` gives a local IX or IY alias a structure layout.
+  The name is visible from its declaration through the end of its block.
+  Load the actual address before using `surface->field` or passing the alias.
 - For an alias of BC, DE or HL, `.lo` and `.hi` name writable byte registers.
   After `addr → HL`, `addr.lo = A` emits `ld l,a`.
 - EXX checks call locations and clobbers. Prepare inputs explicitly, either

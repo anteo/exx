@@ -667,9 +667,12 @@ class Lowering:
             loc, _ = self.argument_value(arg, ready)
             if loc != self.cpu.register(param.register):
                 raise ExxError(arg.line, f"{callee.name}: {param.name} expects {param.register}, got {loc.text}")
-            if param.type_name and self.layouts.get(loc.text) != param.type_name:
-                layout = self.layouts.get(loc.text, "untyped register")
-                raise ExxError(arg.line, f"{param.name} requires layout {param.type_name}, got {layout}")
+            if param.type_name:
+                binding = arg.args[0] if arg.kind in ("assign", "prefix_update") else arg
+                alias = self.aliases.get(binding.value) if binding.kind == "name" else None
+                layout = alias[1] if alias is not None else self.layouts.get(loc.text)
+                if layout != param.type_name:
+                    raise ExxError(arg.line, f"{param.name} requires layout {param.type_name}, got {layout or 'untyped register'}")
             ready |= self.cpu.resources(param.register)
         if targets is not None:
             actual = tuple(self.operand(t) for t in targets)
@@ -833,11 +836,14 @@ class Lowering:
 
     def statement(self, stmt):
         if stmt.kind == "bind":
-            for name, reg in stmt.value:
+            for binding in stmt.value:
+                name, reg, type_name = binding.name, binding.register, binding.type_name
                 if (name in self.aliases or name in self.stack_args or self.cpu.resources(name)
                         or not self.cpu.register(reg)):
                     raise ExxError(stmt.line, f"invalid binding {name} → {reg}")
-                self.aliases[name] = (reg, self.layouts.get(reg))
+                if type_name and reg not in self.cpu.layout_registers:
+                    raise ExxError(stmt.line, "an EXX structure pointer requires " + " or ".join(self.cpu.layout_registers))
+                self.aliases[name] = (reg, type_name or self.layouts.get(reg))
         elif stmt.kind == "assign":
             self.assign(stmt)
         elif stmt.kind in ("prefix_update", "postfix_update"):

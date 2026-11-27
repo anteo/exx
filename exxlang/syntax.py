@@ -24,10 +24,17 @@ class AsmBlock:
 
 
 @dataclass(frozen=True)
+class RegisterBinding:
+    name: str
+    register: str
+    type_name: str | None = None
+
+
+@dataclass(frozen=True)
 class Stmt:
     kind: str
     line: int
-    value: Expr | AsmBlock | str | tuple[tuple[str, str], ...] | None = None
+    value: Expr | AsmBlock | str | tuple[RegisterBinding, ...] | None = None
     target: Expr | None = None
     body: tuple[Stmt, ...] = ()
     otherwise: tuple[Stmt, ...] = ()

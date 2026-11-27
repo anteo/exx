@@ -4,7 +4,9 @@ from dataclasses import replace
 import re
 
 from .diagnostics import ExxError
-from .syntax import AbiUse, AsmBlock, Constant, DataSymbol, Expr, Field, Layout, Origin, Param, Proc, Program, Stmt, Struct
+from .syntax import (
+    AbiUse, AsmBlock, Constant, DataSymbol, Expr, Field, Layout, Origin, Param, Proc, Program, RegisterBinding, Stmt, Struct,
+)
 from .tokenizer import Token, tokenize
 
 
@@ -358,6 +360,14 @@ class _Parser:
         if token.kind == "name" and self.tokens[self.index + 1].value == ":":
             self._advance()
             self._advance()
+            after_colon = self.index
+            if self.token.kind == "name":
+                type_name = self._qualified_name()
+                if self._accept("→"):
+                    binding = RegisterBinding(token.value, self._location(), type_name)
+                    self._expect_statement_end()
+                    return Stmt("bind", token.line, (binding,))
+                self.index = after_colon
             return Stmt("label", token.line, token.value)
         if self._accept("goto"):
             label = self._expect_name()
@@ -387,7 +397,7 @@ class _Parser:
             if not aliases or len(aliases) != len(registers):
                 raise ExxError(token.line, "a binding needs one register per name")
             self._expect_statement_end()
-            return Stmt("bind", token.line, tuple(zip(aliases, registers)))
+            return Stmt("bind", token.line, tuple(RegisterBinding(name, reg) for name, reg in zip(aliases, registers)))
         if self.token.value in _ASSIGN:
             operator = self._advance().value
             value = self._expression()

@@ -519,6 +519,58 @@ class CompilerTests(unittest.TestCase):
                 }
             """)
 
+    def test_typed_aliases_can_address_two_layouts_through_the_same_register(self):
+        for outer, inner in (("surface: VID_SURFACE → IY", ""), ("", "surface: VID_SURFACE → IY")):
+            with self.subTest(outer=outer):
+                procedure, = compile_text(f"""
+                    (A, B) lookup(context: VID_CTX → IY, address → HL) {{
+                        {outer}
+                        keep(IY) {{
+                            push(HL)
+                            pop(IY)
+                            {inner}
+                            B = surface->map_id
+                        }}
+                        A = context->config
+                    }}
+                """)
+                self.assertEqual(instructions(procedure), [
+                    ("push", ("iy",)), ("push", ("hl",)), ("pop", ("iy",)),
+                    ("ld", ("b", "(iy + VID_SURFACE.map_id)")), ("pop", ("iy",)),
+                    ("ld", ("a", "(iy + VID_CTX.config)")), ("ret", ()),
+                ])
+
+    def test_typed_alias_checks_the_named_argument_layout(self):
+        source = """
+            extern inspect(surface: VID_SURFACE → IY)
+            f(context: VID_CTX → IY, address → HL) {
+                keep(IY) {
+                    push(HL)
+                    pop(IY)
+                    surface: VID_SURFACE → IY
+                    inspect(surface)
+                }
+            }
+        """
+        procedure, = compile_text(source)
+        self.assertEqual(instructions(procedure), [
+            ("push", ("iy",)), ("push", ("hl",)), ("pop", ("iy",)),
+            ("call", ("inspect",)), ("pop", ("iy",)), ("ret", ()),
+        ])
+        with self.assertRaisesRegex(ExxError, "requires layout VID_SURFACE, got VID_CTX"):
+            compile_text(source.replace("inspect(surface)", "inspect(context)"))
+
+    def test_typed_alias_uses_existing_scope_and_register_rules(self):
+        for source, error in (
+            ("f(ptr → IY) { keep(IY) { ptr: SURFACE → IY } }", "invalid binding ptr"),
+            ("f(ptr → HL) { view: SURFACE → HL }", "an EXX structure pointer requires IX or IY"),
+            ("A f(ptr → IY) { A = view->page; view: SURFACE → IY }", "field access requires a typed"),
+            ("A f(ptr → IY) { keep(IY) { view: SURFACE → IY }; return view->page }",
+             "field access requires a typed"),
+        ):
+            with self.subTest(source=source), self.assertRaisesRegex(ExxError, error):
+                compile_text(source)
+
     def test_flag_test_does_not_read_or_change_the_accumulator(self):
         procedure, = compile_text("""
             A example(zero → Z) {

@@ -13,6 +13,10 @@
         { "name": "keyword.other.exx", "match": "\\buse(?=[ \\t]*(?:\"|\\{))" },
         { "include": "#procedure-results" },
         {
+          "match": "\\b[a-zA-Z_]\\w*[ \\t]*:[ \\t]*([a-zA-Z_]\\w*(?:[ \\t]*\\.[ \\t]*[a-zA-Z_]\\w*)*)(?=[ \\t]*→)",
+          "captures": { "1": { "name": "entity.name.type.exx" } }
+        },
+        {
           "match": "\\b(goto)[ \\t]+([a-zA-Z_]\\w*)",
           "captures": { "1": { "name": "keyword.control.exx" }, "2": { "name": "entity.name.label.exx" } }
         },
