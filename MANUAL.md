@@ -483,8 +483,9 @@ inspect:
 
 ### Tail calls
 
-Returning a register-only call with a matching result ABI generates a jump.
-The destination must be reachable in the active memory map.
+Returning a register-only call with a matching result ABI transfers control to
+the target. EXX omits the jump when that procedure immediately follows in the
+same assembly output. The destination must be reachable in the active memory map.
 
 ```text
 extern A read_byte()

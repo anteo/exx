@@ -50,6 +50,7 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
 
 EXX chooses JR when it can prove the displacement fits and the condition
 supports it. Equal return sequences can share one exit when that saves bytes.
+A tail call to the next procedure can fall through when the code is adjacent.
 Check the listing when opcode choice, flags, size or timing matter.
 
 ## Memory, stack and declarations

@@ -3,7 +3,7 @@
 from dataclasses import replace
 import re
 
-from ..ir import Instruction, StaticData
+from ..ir import Directive, Instruction, StaticData
 from ..syntax import AsmBlock
 
 
@@ -128,8 +128,11 @@ def _long_repeat(ins):
 def relax_branches(module):
     code = []
     bodies = []
-    for item in sorted([*module, *module.assembly, *module.data], key=lambda item: item.start):
-        if isinstance(item, AsmBlock):
+    for item in sorted([*module, *module.assembly, *module.data, *module.directives], key=lambda item: item.start):
+        if isinstance(item, (AsmBlock, Directive)):
+            # An ORG or raw assembly can change where following code lands.
+            if isinstance(item, Directive) and item.name is not None:
+                continue
             code.append(Instruction("asm"))
             continue
         if isinstance(item, StaticData):
@@ -141,9 +144,21 @@ def relax_branches(module):
         bodies.append((item, start, len(code)))
 
     labels = {ins.operands[0]: i for i, ins in enumerate(code) if ins.mnemonic == "label"}
-    sizes = [_size(ins) for ins in code]
+    entries = {start - 1 for _, start, _ in bodies}
+    fallthrough = set()
+    for _, start, end in bodies:
+        if start == end or end not in entries:
+            continue
+        last = code[end - 1]
+        if (last.mnemonic in ("jp", "jr") and not last.falls_through and last.branch_target is None
+                and last.operands == code[end].operands):
+            fallthrough.add(end - 1)
+
+    sizes = [0 if index in fallthrough else _size(ins) for index, ins in enumerate(code)]
     branches = {}
     for i, ins in enumerate(code):
+        if i in fallthrough:
+            continue
         if ins.mnemonic == "djnz" or (ins.mnemonic in ("jp", "jr") and
                 (len(ins.operands) == 1 or ins.operands[0] in _JR_CONDITIONS)):
             sizes[i] = 2
@@ -175,6 +190,8 @@ def relax_branches(module):
     for procedure, start, end in bodies:
         result = []
         for i in range(start, end):
+            if i in fallthrough:
+                continue
             ins = code[i]
             if ins.mnemonic == "djnz" and i not in branches:
                 result.extend(_long_repeat(ins))

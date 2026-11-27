@@ -37,12 +37,14 @@ class BranchLayoutTests(unittest.TestCase):
 
     def test_module_boundaries_and_opaque_assembly(self):
         caller = "f() { return g() }\n"
-        self.assertEqual(jumps(caller + "g() {}"), ["jr"])
+        self.assertEqual(jumps(caller + "g() {}"), [])
+        self.assertEqual(jumps(caller + "data gap: u8 = 0\ng() {}"), ["jr"])
+        self.assertEqual(jumps(caller + "origin 0x8000\ng() {}"), ["jp"])
         self.assertEqual(jumps("g() {}\n" + caller), ["jr"])
         self.assertEqual(jumps(caller + "extern g()"), ["jp"])
         self.assertEqual(jumps(caller + "asm { nop }\ng() {}"), ["jp"])
         self.assertEqual(jumps("f(flag → Z) { if (flag) { asm { nop } }; return g() }\ng() {}"),
-                         ["jp", "jr"])
+                         ["jp"])
 
     def test_identical_guarded_returns_share_the_lowered_exit(self):
         proc, = compile_source("""
