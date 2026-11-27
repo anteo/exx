@@ -153,18 +153,25 @@ fetch_page:
 
 ### Интеграция с Make
 
-Подключите `exx.mk`, чтобы Make пересобирал ASM при изменении исходника, транслятора или общего
-файла из `EXX_ABI`. ABI-файлы, подключённые через `use`, включая вложенные, укажите
-в зависимостях правила Make.
+Подключите `exx.mk` и укажите цели с генерируемым ASM. `exx_compile` пишет файл `.asm.d`
+рядом с каждым `.asm`. Make использует его для пересборки при изменениях ABI из `use` или
+`EXX_ABI`, включая вложенные подключения.
 
 ```make
 include path/to/exx/exx.mk
 EXX_TARGET := asm
 EXX_ABI := video.abi
+EXX_OUTPUTS := build/video.asm
 
-build/%.asm: src/%.exx $(EXX_TOOL_DEPS)
+all: $(EXX_OUTPUTS)
+
+$(EXX_OUTPUTS): build/%.asm: src/%.exx $(EXX_TOOL_DEPS)
 	$(exx_compile)
+
+$(eval $(call exx_include_dependencies,$(EXX_OUTPUTS)))
 ```
+
+В своём правиле можно передать `--depfile build/video.asm.d` вместе с `-o build/video.asm`.
 
 ## Подсветка в редакторах
 

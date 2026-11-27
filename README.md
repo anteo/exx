@@ -150,18 +150,25 @@ fetch_page:
 
 ### Make integration
 
-Include `exx.mk` to rebuild the assembly when the source, compiler or a shared file listed in
-`EXX_ABI` changes. List ABI files referenced through `use` as Make prerequisites, including
-any files imported by those ABI files.
+Include `exx.mk` and register the generated assembly targets. `exx_compile` writes an `.asm.d`
+file next to each `.asm`. Make uses it to rebuild when an ABI file from `use` or `EXX_ABI` changes,
+including indirect imports.
 
 ```make
 include path/to/exx/exx.mk
 EXX_TARGET := asm
 EXX_ABI := video.abi
+EXX_OUTPUTS := build/video.asm
 
-build/%.asm: src/%.exx $(EXX_TOOL_DEPS)
+all: $(EXX_OUTPUTS)
+
+$(EXX_OUTPUTS): build/%.asm: src/%.exx $(EXX_TOOL_DEPS)
 	$(exx_compile)
+
+$(eval $(call exx_include_dependencies,$(EXX_OUTPUTS)))
 ```
+
+For a custom rule, pass `--depfile build/video.asm.d` alongside `-o build/video.asm`.
 
 ## Editor highlighting
 

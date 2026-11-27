@@ -117,3 +117,29 @@ A fetch_page() clobbers(E) {
             self.assertEqual(main([str(source), "--target", "asm", "-o", str(interface)]), 1)
         self.assertIn("output must be a different file", error.getvalue())
         self.assertEqual(interface.read_text(encoding="utf-8"), declarations)
+
+    def test_depfile_lists_transitive_and_explicit_abi_files_once(self):
+        leaf = self.write("abi/leaf #$.abi", "extern A read()\n")
+        shared = self.write("abi/video.abi", 'use "leaf #$.abi"\n')
+        source = self.write("caller.exx", 'use "abi/video.abi"\nA caller() { return read() }\n')
+        output = self.root / "caller test.asm"
+        depfile = self.root / "caller test.asm.d"
+        self.assertEqual(main([str(source), "--target", "asm", "--abi", str(leaf),
+                               "-o", str(output), "--depfile", str(depfile)]), 0)
+        abi_dir = shared.resolve().parent.as_posix()
+        leaf_name = abi_dir + r"/leaf\ \#$$.abi"
+        shared_name = shared.resolve().as_posix()
+        output_name = self.root.as_posix() + r"/caller\ test.asm"
+        self.assertEqual(depfile.read_text(encoding="utf-8"),
+                         f"{output_name}: {source.as_posix()} {leaf_name} {shared_name}\n"
+                         f"{leaf_name}:\n{shared_name}:\n")
+
+    def test_depfile_path_must_be_distinct_from_assembly_output(self):
+        source = self.write("caller.exx", "caller() {}\n")
+        output = self.root / "caller.asm"
+        error = StringIO()
+        with redirect_stderr(error):
+            self.assertEqual(main([str(source), "--target", "asm", "-o", str(output),
+                                   "--depfile", str(output)]), 1)
+        self.assertIn("depfile must be a different file", error.getvalue())
+        self.assertFalse(output.exists())
