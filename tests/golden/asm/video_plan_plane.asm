@@ -7,32 +7,20 @@
 video_plan_plane:
     ld a, b
     cp RST8_VID_NO_WINDOW
-    jr nz, exx__video_plan_plane_1
-    xor a
-    ret
-exx__video_plan_plane_1:
+    jr z, exx__video_plan_plane_53_return
     call video_window_matches
     ret c
     jr nz, exx__video_plan_plane_3
     ld a, (ix + VID_SESSION.action)
     cp RST8_VID_PREP_DRAW
-    jr z, exx__video_plan_plane_4
-    xor a
-    ret
-exx__video_plan_plane_4:
+    jr nz, exx__video_plan_plane_53_return
     ld a, (iy + VID_CTX.config)
     or a
-    jr z, exx__video_plan_plane_5
-    xor a
-    ret
-exx__video_plan_plane_5:
+    jr nz, exx__video_plan_plane_53_return
     ld a, (ix + VID_SESSION.dest)
     xor 0 + (VID_CTX.slot0 ^ VID_CTX.slot1)
     call video_plane_conflict
-    jr nz, exx__video_plan_plane_6
-    xor a
-    ret
-exx__video_plan_plane_6:
+    jr z, exx__video_plan_plane_53_return
     jp video_stack_safe
 exx__video_plan_plane_3:
     ld a, (iy + VID_CTX.config)
@@ -58,6 +46,7 @@ exx__video_plan_plane_7:
     ld a, VID_CTX.draw
     call video_plane_conflict
     jr z, exx__video_plan_plane_13
+exx__video_plan_plane_53_return:
     xor a
     ret
 exx__video_plan_plane_13:

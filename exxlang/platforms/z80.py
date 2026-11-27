@@ -1,13 +1,12 @@
 """Instruction selection and physical register effects for the Z80."""
 
-import re
 from dataclasses import replace
 from typing import Callable
 
 from ..ir import Instruction, Operand, TargetError, Transfer
 from ..layouts import offset_expression
 from ..registry import platforms
-from .z80_branches import relax_branches
+from .z80_branches import INVERSE_CONDITION, relax_branches, remove_unused_labels
 
 
 FLAGS = frozenset(("CF", "Z", "S", "PV", "HF", "N"))
@@ -59,11 +58,6 @@ CONDITION_FLAGS = {"c": "CF", "nc": "CF", "z": "Z", "nz": "Z",
                    "m": "S", "p": "S", "pe": "PV", "po": "PV"}
 FLAG_CONDITIONS = {"CF": ("c", "nc"), "Z": ("z", "nz"),
                    "S": ("m", "p"), "PV": ("pe", "po")}
-INVERSE_CONDITION = {
-    condition: inverse
-    for pair in FLAG_CONDITIONS.values()
-    for condition, inverse in (pair, pair[::-1])
-}
 COMPARISONS = {
     "==": "z", "!=": "nz", "<": "c", ">=": "nc",
 }
@@ -637,22 +631,7 @@ def compact(code: list[Instruction]) -> tuple[Instruction, ...]:
                                      source_offset=max(instruction.source_offset, action.source_offset)))
             index += 1
 
-    # EXX reserves these labels for internal jumps. Match symbolic operands too,
-    # so a label still used in an address expression survives compaction.
-    referenced = {
-        name.lower()
-        for instruction in compacted
-        if instruction.mnemonic != "label"
-        for operand in instruction.operands
-        for name in re.findall(r"\bexx__\w+", operand, re.IGNORECASE)
-    }
-    return tuple(
-        instruction
-        for instruction in compacted
-        if instruction.mnemonic != "label"
-        or not instruction.operands[0].lower().startswith("exx__")
-        or instruction.operands[0].lower() in referenced
-    )
+    return remove_unused_labels(compacted)
 
 
 def frame_displacement(offset, size):

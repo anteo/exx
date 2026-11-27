@@ -49,7 +49,8 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
 | Port and block operations | `D = in(BC)`, `out(0xFE, A)`, `ldir(DE, HL, BC)`, `cpir(HL, A, BC)`, `inir(HL, C, B)`, `otir(C, HL, B)`. A block operation also accepts empty parentheses. |
 
 EXX chooses JR when it can prove the displacement fits and the condition
-supports it. Check the listing when opcode choice, flags, size or timing matter.
+supports it. Equal return sequences can share one exit when that saves bytes.
+Check the listing when opcode choice, flags, size or timing matter.
 
 ## Memory, stack and declarations
 

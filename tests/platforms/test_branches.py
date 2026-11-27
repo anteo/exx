@@ -44,6 +44,37 @@ class BranchLayoutTests(unittest.TestCase):
         self.assertEqual(jumps("f(flag → Z) { if (flag) { asm { nop } }; return g() }\ng() {}"),
                          ["jp", "jr"])
 
+    def test_identical_guarded_returns_share_the_lowered_exit(self):
+        proc, = compile_source("""
+            (CF, A) f(flag → Z, other → S) clobbers(F) {
+                if (flag) return (0, 0)
+                if (other) return (0, 1)
+                return (0, 0)
+            }
+        """)
+        code = proc.instructions
+        self.assertEqual(sum(ins.mnemonic == "ret" for ins in code), 2)
+        branch = code[0]
+        self.assertEqual((branch.mnemonic, branch.operands[0]), ("jr", "z"))
+        anchor = next(i for i, ins in enumerate(code)
+                      if ins.mnemonic == "label" and ins.operands == (branch.operands[1],))
+        self.assertEqual([ins.mnemonic for ins in code[anchor + 1:]], ["xor", "ret"])
+
+    def test_three_byte_exit_is_shared_only_when_a_short_jump_is_proven(self):
+        for count, copies in ((1, 1), (128, 2)):
+            source = ("A f(flag → Z, p → HL) clobbers(HL) { if (flag) { A = 2; return 1 }; "
+                      + "HL += 1; " * count + "return 1 }")
+            proc, = compile_source(source)
+            self.assertEqual(sum(ins.mnemonic == "ld" and ins.operands == ("a", "1")
+                                 for ins in proc.instructions), copies)
+
+    def test_different_restorations_and_opaque_regions_keep_their_returns(self):
+        for body in ("keep(BC) { if (flag) return (0, 0) }; return (0, 0)",
+                     "if (flag) return (0, 0); asm { nop }; return (0, 0)"):
+            with self.subTest(body=body):
+                proc, = compile_source(f"(CF, A) f(flag → Z) clobbers(F) {{ {body} }}")
+                self.assertEqual(sum(ins.mnemonic == "ret" for ins in proc.instructions), 2)
+
     def test_short_jump_layout_includes_static_data(self):
         words = "".join(f"data word_{i}: u16 = 0\n" for i in range(63))
         for byte_count, expected in ((1, "jr"), (2, "jp")):
