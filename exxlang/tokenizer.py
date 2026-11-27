@@ -22,7 +22,7 @@ _TOKEN = re.compile(
     r"|(?P<shadow_pair>(?:AF|BC|DE|HL)'(?![a-zA-Z_0-9]))"
     r"|(?P<name>[a-zA-Z_][a-zA-Z_0-9]*)"
     r"|(?P<int>0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)"
-    r"|(?P<punct><<=|>>=|<<|>>|->|→|\+\+|--|\|\||&&|==|!=|<=|>=|[&|^+\-]=|[(){}\[\]*:;,!+\-.^<>=&|~$])"
+    r"|(?P<punct><<=|>>=|<<|>>|->|→|\+\+|--|\|\||&&|==|!=|<=|>=|[&|^+\-]=|[(){}\[\]*:;,!?+\-.^<>=&|~$])"
 )
 _KEYWORDS = frozenset({"asm", "extern", "clobbers", "if", "else", "do", "while", "repeat", "break", "goto", "origin",
                        "return", "true", "false"})

@@ -364,6 +364,41 @@ class CompilerTests(unittest.TestCase):
                 with self.subTest(source=variant), self.assertRaisesRegex(ExxError, f"{missing} unavailable"):
                     compile_text(variant)
 
+    def test_bare_and_implicit_returns_allow_undefined_optional_results(self):
+        for ending in ("return", ""):
+            with self.subTest(ending=ending):
+                proc, = compile_text(f"""
+                    (CF, Z?, A?) probe(carry → CF) {{
+                        if (!carry) return
+                        A = 5
+                        {ending}
+                    }}
+                """)
+                self.assertEqual(instructions(proc), [("ret", ("nc",)), ("ld", ("a", "5")), ("ret", ())])
+        with self.assertRaisesRegex(ExxError, "CF unavailable"):
+            compile_text("(CF, Z?, A?) probe() {}")
+        with self.assertRaisesRegex(ExxError, "A unavailable"):
+            compile_text("A? probe() { return A }")
+
+    def test_optional_results_use_ordinary_capture_locations(self):
+        proc, = compile_text("""
+            extern (CF, Z?, A?) probe()
+            (CF, A?) f() clobbers(Z) {
+                (CF, Z, A) = probe()
+                if (!Z) return
+                A = 5
+            }
+        """)
+        self.assertEqual(instructions(proc), [
+            ("call", ("probe",)), ("ret", ("nz",)), ("ld", ("a", "5")), ("ret", ()),
+        ])
+
+    def test_tail_call_must_supply_guaranteed_results(self):
+        proc, = compile_text("extern A get()\nA? f() { return get() }")
+        self.assertEqual(instructions(proc), [("jp", ("get",))])
+        with self.assertRaisesRegex(ExxError, "tail call to get has incompatible results"):
+            compile_text("extern A? get()\nA f() { return get() }")
+
     def test_tail_call_checks_output_locations_and_emits_jump(self):
         procedure, = compile_text("""
             extern (A, HL, DE) read(source → E)

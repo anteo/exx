@@ -21,8 +21,9 @@ module.exports = grammar({
     external_procedure: $ => seq('extern', $._signature, optional($.clobbers)),
     _signature: $ => seq(optional($.procedure_results), field('name', $.identifier),
       '(', commaSep($.parameter), ')'),
-    procedure_results: $ => choice($._location,
-      seq('(', $._location, repeat1(seq(',', $._location)), ')')),
+    procedure_results: $ => choice($._procedure_result,
+      seq('(', $._procedure_result, repeat1(seq(',', $._procedure_result)), ')')),
+    _procedure_result: $ => seq($._location, optional('?')),
     parameter: $ => seq(field('name', $.identifier), choice(
       seq($.arrow, $._location),
       seq($._type_annotation, optional(seq($.arrow, choice($._location, $.stack_slot)))),

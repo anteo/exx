@@ -121,7 +121,7 @@ def validate_group(cpu, names, line, allow_group=False):
 
 def abi_key(cpu, proc):
     inputs = tuple((p.register, p.type_name, p.stack_offset) for p in proc.params)
-    return inputs, proc.outputs, parts(cpu, proc.clobbers) - parts(cpu, proc.outputs)
+    return inputs, proc.outputs, proc.optional_outputs, parts(cpu, proc.clobbers) - parts(cpu, proc.outputs)
 
 
 @dataclass
@@ -675,7 +675,8 @@ class Lowering:
             actual = tuple(self.operand(t) for t in targets)
             if actual != tuple(self.cpu.register(o) for o in callee.outputs):
                 raise ExxError(expr.line, f"{callee.name} returns ({', '.join(callee.outputs)}); capture the declared locations")
-        if tail and self.proc.outputs != callee.outputs:
+        if tail and (self.proc.outputs != callee.outputs
+                     or not callee.optional_outputs.issubset(self.proc.optional_outputs)):
             raise ExxError(expr.line, f"tail call to {callee.name} has incompatible results")
         if callee.body is None:
             self.externals.add(callee.name)
@@ -744,6 +745,8 @@ class Lowering:
             self.prepare_results(stmt)
         outputs = parts(self.cpu, self.proc.outputs)
         self.restore_kept(0, stmt.line, outputs)
+        if stmt.value is None and self.proc.optional_outputs:
+            outputs -= parts(self.cpu, self.proc.optional_outputs)
         self.emit(self.cpu.ret(outputs), stmt.line)
 
     def prepare_results(self, stmt):

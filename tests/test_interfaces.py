@@ -31,6 +31,9 @@ class InterfaceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ExxError, "incompatible ABI"):
                     compile_source(f"{results} read(arg: CTX → IX) clobbers({clobbers}) {{}}",
                                    interfaces=self.interface)
+        with self.assertRaisesRegex(ExxError, "incompatible ABI"):
+            compile_source("(A?, HL) read(arg: CTX → IX) clobbers(DE) {}",
+                           interfaces=self.interface)
 
     def test_layout_checks_apply_to_raw_register_and_local_alias(self):
         for layout in ("", ": OTHER"):

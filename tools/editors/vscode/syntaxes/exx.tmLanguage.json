@@ -34,10 +34,16 @@
       ]
     },
     "procedure-results": {
-      "match": "^[ \\t]*(?:(extern)[ \\t]+)?((?:AF|BC|DE|HL)'|[A-Z][A-Z_0-9]*|\\([ \\t]*(?:(?:AF|BC|DE|HL)'|[A-Z][A-Z_0-9]*)(?:[ \\t]*,[ \\t]*(?:(?:AF|BC|DE|HL)'|[A-Z][A-Z_0-9]*))+[ \\t]*\\))(?=[ \\t]+[a-zA-Z_]\\w*[ \\t]*\\()",
+      "match": "^[ \\t]*(?:(extern)[ \\t]+)?((?:(?:AF|BC|DE|HL)'|[A-Z][A-Z_0-9]*)[?]?|\\([ \\t]*(?:(?:AF|BC|DE|HL)'|[A-Z][A-Z_0-9]*)[?]?(?:[ \\t]*,[ \\t]*(?:(?:AF|BC|DE|HL)'|[A-Z][A-Z_0-9]*)[?]?)+[ \\t]*\\))(?=[ \\t]+[a-zA-Z_]\\w*[ \\t]*\\()",
       "captures": {
         "1": { "name": "keyword.other.exx" },
-        "2": { "name": "meta.function.results.exx", "patterns": [{ "include": "#abi-locations" }] }
+        "2": {
+          "name": "meta.function.results.exx",
+          "patterns": [
+            { "include": "#abi-locations" },
+            { "name": "keyword.operator.exx", "match": "[?]" }
+          ]
+        }
       }
     },
     "abi-locations": {

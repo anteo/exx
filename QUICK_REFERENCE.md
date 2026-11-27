@@ -26,7 +26,9 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
   After `addr → HL`, `addr.lo = A` emits `ld l,a`.
 - EXX checks call locations and clobbers. Prepare inputs explicitly, either
   before the call or with `(register = expression)` in the argument list.
-- Use `return` or the closing brace when all declared results are defined.
+- Use `return` or the closing brace when all required results are defined.
+  Mark outputs that may be undefined with `?` in the signature, as in `(CF, A?)`.
+  Capture them as `(CF, A)` and document when the caller can use them.
   `return value` and `return (flag, value)` prepare results.
   `return callee(args)` requires matching results. Register-only calls can
   jump directly. Stack calls use `call`, clean up and return.

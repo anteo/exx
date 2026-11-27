@@ -432,7 +432,7 @@ status:
 ### Returning values already in registers
 
 `return` by itself returns the current values in the registers and flags named
-in the procedure signature. EXX checks that every declared result is available
+in the procedure signature. EXX checks that every required result is available
 on every path to that statement. Here both results come from the caller.
 
 ```text
@@ -447,7 +447,7 @@ relay:
 ### Returning at the end of a procedure
 
 Reaching the closing `}` returns the current values in the declared result
-registers and flags. EXX checks that those values are available on every path
+registers and flags. EXX checks that the required results are available on every path
 that reaches the closing brace. Use `return` to leave the procedure early.
 
 ```text
@@ -462,10 +462,35 @@ read_byte:
     ret
 ```
 
+### Optional results
+
+Add `?` to a result location in a definition or an `extern` declaration when
+its value can be undefined on some exits. EXX requires only the unmarked
+results at a bare `return` or the closing brace. A `return` with explicit
+values still supplies every result in signature order.
+
+Here CF is always valid. A holds 5 when CF is set and has an unspecified
+value when CF is clear. The caller follows this convention when reading A.
+
+```text
+(CF, A?) read_status(ready → CF) {
+    if (!ready) return
+    A = 5
+}
+```
+
+```asm
+read_status:
+    ret nc
+    ld a, 5
+    ret
+```
+
 ### Capturing call results
 
-List all result locations in declaration order. A standalone call discards the results. Document
-conditional meanings such as an error code in A when CF is set.
+List all result locations in declaration order. Include optional locations without
+their markers, as in `(CF, A) = read_status(CF)`. Document when each optional
+result is valid. A standalone call discards the results.
 
 ```text
 extern (A, HL, DE) query()
@@ -486,6 +511,7 @@ inspect:
 Returning a register-only call with a matching result ABI transfers control to
 the target. EXX omits the jump when that procedure immediately follows in the
 same assembly output. The destination must be reachable in the active memory map.
+The callee must guarantee every required result of the caller.
 
 ```text
 extern A read_byte()
@@ -536,8 +562,8 @@ fetch:
 
 ### Clobber declarations
 
-`clobbers` permits changes visible to the caller. A result remains available even if its
-register also appears in `clobbers`. F covers the six documented flags. AF, BC, DE and HL
+`clobbers` permits changes visible to the caller. A result keeps its declared guarantee
+even if its register also appears in `clobbers`. F covers the six documented flags. AF, BC, DE and HL
 overlap their components.
 
 ```text

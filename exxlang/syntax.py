@@ -57,6 +57,7 @@ class Proc:
     start: int = 0
     end: int = 0
     frame: str | None = None
+    optional_outputs: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

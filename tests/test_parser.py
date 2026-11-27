@@ -27,6 +27,16 @@ class ParserTests(unittest.TestCase):
             with self.subTest(source=source), self.assertRaisesRegex(ExxError, "at least two"):
                 parse(source)
 
+    def test_optional_result_markers_belong_to_procedure_signatures(self):
+        extern, proc = parse("extern (CF, Z?, A?) probe()\nHL? read() {}").procs
+        self.assertEqual(extern.outputs, ("CF", "Z", "A"))
+        self.assertEqual(extern.optional_outputs, {"Z", "A"})
+        self.assertEqual(proc.outputs, ("HL",))
+        self.assertEqual(proc.optional_outputs, {"HL"})
+        for source in ("f(value → A?) {}", "f() clobbers(A?) {}", "f() { A? = read() }"):
+            with self.subTest(source=source), self.assertRaises(ExxError):
+                parse(source)
+
     def test_call_capture_and_field_access(self):
         proc, = parse("f(p: T → IX) { (CF, A) = read(p); return p->value }").procs
         capture, result = proc.body

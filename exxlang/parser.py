@@ -239,13 +239,27 @@ class _Parser:
 
     def _procedure(self, is_extern: bool, line: int) -> Proc:
         start = self.token.offset
-        outputs = ()
-        if self.token.value == "(":
-            outputs = self._names()
+        outputs = []
+        optional_outputs = set()
+
+        def result():
+            location = self._location()
+            outputs.append(location)
+            if self._accept("?"):
+                optional_outputs.add(location)
+
+        if self._accept("("):
+            if not self._accept(")"):
+                result()
+                while self._accept(","):
+                    result()
+                self._expect(")")
             if len(outputs) < 2:
                 raise ExxError(line, "a result tuple requires at least two names")
-        elif self.token.kind in ("name", "shadow_pair") and self.tokens[self.index + 1].kind == "name":
-            outputs = (self._advance().value,)
+        elif self.token.kind in ("name", "shadow_pair"):
+            following = self.tokens[self.index + 1]
+            if following.kind == "name" or following.value == "?":
+                result()
         name = self._expect_name().value
         self._expect("(")
         params = []
@@ -270,8 +284,9 @@ class _Parser:
             self._skip_newlines()
             body = self._block()
         end = self.tokens[self.index - 1]
-        return Proc(name, tuple(params), outputs, clobbers, body, line,
-                    end_line=end.line, start=start, end=end.offset, frame=frame)
+        return Proc(name, tuple(params), tuple(outputs), clobbers, body, line,
+                    end_line=end.line, start=start, end=end.offset, frame=frame,
+                    optional_outputs=frozenset(optional_outputs))
 
     def _parameter(self) -> Param:
         name = self._expect_name()

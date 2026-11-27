@@ -1,7 +1,7 @@
 // The caller supplies a resident VID_CTX and an open mapper in VID_SESSION.
 // Each helper is reachable in the current ROM bank. Its register ABI is
 // supplied here because the implementations are ordinary DuoConf assembly.
-extern (CF, Z, A) video_window_matches(window → B, page → E, session: VID_SESSION → IX,
+extern (CF, Z?, A?) video_window_matches(window → B, page → E, session: VID_SESSION → IX,
     context: VID_CTX → IY) clobbers(C, D, HL, F)
 extern (CF, A) video_stack_safe(window → B, session: VID_SESSION → IX) clobbers(C, HL, F)
 extern Z video_plane_conflict(slot → A, window → B, page → E, session: VID_SESSION → IX,
