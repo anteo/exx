@@ -1,0 +1,17 @@
+struct SURFACE { mode: u8, page0: u8, page1: u8 }
+
+// HL contains mode and page0. BC contains page1 and the slot selector.
+A select_page_from_regs(head → HL, tail → BC) clobbers(F) {
+    (page1, slot) → (C, B)
+    return select_page(SURFACE {
+        mode: head.lo
+        page0: head.hi
+        page1: page1
+    }, slot)
+}
+
+// Slot zero selects page0. Any other value selects page1.
+A select_page(surface: SURFACE, slot: u8) frame(IX) clobbers(F) {
+    if ((A = slot) == 0) return surface.page0
+    return surface.page1
+}

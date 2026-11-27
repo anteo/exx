@@ -215,6 +215,7 @@ a raw assembly block use `jp`. Instructions written inside `asm` pass through ve
 - [inline_asm.exx](examples/inline_asm.exx) — hexadecimal lookup table and inline assembly with register effects. [asm](tests/golden/asm/inline_asm.asm) · [z80asm](tests/golden/z80asm/inline_asm.asm)
 - [buffer.exx](examples/buffer.exx) — symbol addresses, word fields and bounded buffer copying. [asm](tests/golden/asm/buffer.asm) · [z80asm](tests/golden/z80asm/buffer.asm)
 - [transfer.exx](examples/transfer.exx) — stack saves, shadow registers and port access. [asm](tests/golden/asm/transfer.asm) · [z80asm](tests/golden/z80asm/transfer.asm)
+- [stack_call.exx](examples/stack_call.exx) — by-value structure and byte arguments packed into two pushes, then read through an IX frame. [asm](tests/golden/asm/stack_call.asm) · [z80asm](tests/golden/z80asm/stack_call.asm)
 - [bit_operations.exx](examples/bit_operations.exx) — indexed bits and a signed shift across two registers. [asm](tests/golden/asm/bit_operations.asm) · [z80asm](tests/golden/z80asm/bit_operations.asm)
 - [video_plan_plane.exx](examples/video_plan_plane.exx) — DuoConf plane selection with external calls and flag results. [asm](tests/golden/asm/video_plan_plane.asm) · [z80asm](tests/golden/z80asm/video_plan_plane.asm)
 - [sdk_console_cursor.exx](examples/sdk_console_cursor.exx) — the two zxevo-sdk cursor routines with their BC/DE ABI. [asm](tests/golden/asm/sdk_console_cursor.asm) · [z80asm](tests/golden/z80asm/sdk_console_cursor.asm)

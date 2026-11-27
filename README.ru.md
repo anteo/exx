@@ -218,6 +218,7 @@ make quicklook-install
 - [inline_asm.exx](examples/inline_asm.exx) — таблица шестнадцатеричных цифр и встроенный ASM с регистровым контрактом. [asm](tests/golden/asm/inline_asm.asm) · [z80asm](tests/golden/z80asm/inline_asm.asm)
 - [buffer.exx](examples/buffer.exx) — адреса символов, поля-слова и копирование с ограничением длины. [asm](tests/golden/asm/buffer.asm) · [z80asm](tests/golden/z80asm/buffer.asm)
 - [transfer.exx](examples/transfer.exx) — стек, теневые регистры и порты. [asm](tests/golden/asm/transfer.asm) · [z80asm](tests/golden/z80asm/transfer.asm)
+- [stack_call.exx](examples/stack_call.exx) — передача структуры и байта двумя `push` и чтение аргументов через кадр IX. [asm](tests/golden/asm/stack_call.asm) · [z80asm](tests/golden/z80asm/stack_call.asm)
 - [bit_operations.exx](examples/bit_operations.exx) — проверка битов поля и знаковый сдвиг пары регистров. [asm](tests/golden/asm/bit_operations.asm) · [z80asm](tests/golden/z80asm/bit_operations.asm)
 - [video_plan_plane.exx](examples/video_plan_plane.exx) — выбор видеоплоскости DuoConf с вызовами и результатами во флагах. [asm](tests/golden/asm/video_plan_plane.asm) · [z80asm](tests/golden/z80asm/video_plan_plane.asm)
 - [sdk_console_cursor.exx](examples/sdk_console_cursor.exx) — две процедуры курсора zxevo-sdk с регистровым ABI в BC и DE. [asm](tests/golden/asm/sdk_console_cursor.asm) · [z80asm](tests/golden/z80asm/sdk_console_cursor.asm)
