@@ -6,7 +6,7 @@ hex_digits:
 // Convert the low four bits of A to an uppercase hexadecimal digit.
 A hex_digit(value → A) clobbers(DE, HL, F) {
     value &= 0x0f
-    asm(value) → A clobbers(DE, HL, F) {
+    asm(value) → value clobbers(DE, HL, F) {
         ld e, a
         ld d, 0
         ld hl, hex_digits

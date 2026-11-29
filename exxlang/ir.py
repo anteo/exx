@@ -7,12 +7,21 @@ class TargetError(ValueError):
     """A platform cannot lower the requested operation."""
 
 
+@dataclass(frozen=True, eq=False)
+class RegisterAlias:
+    name: str
+    register: str
+    type_name: str | None
+    resources: frozenset[str]
+
+
 @dataclass(frozen=True)
 class Operand:
     kind: str
     text: str
     width: int = 0
     read_only: bool = False
+    alias: RegisterAlias | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

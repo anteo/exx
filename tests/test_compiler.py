@@ -519,15 +519,45 @@ class CompilerTests(unittest.TestCase):
                 }
             """)
 
+    def test_raw_register_writes_invalidate_the_previous_alias(self):
+        for statement in ("A = 1", "if ((A = 1) == 1) {}", "if (ready) A = 1"):
+            with self.subTest(statement=statement), self.assertRaisesRegex(ExxError, "alias operation is stale"):
+                compile_text(f"A f(operation → A, ready → Z) clobbers(F) {{ {statement}; return operation }}")
+
+    def test_alias_declaration_keeps_existing_names_until_a_write(self):
+        proc, = compile_text("A f(operation → A) { value → A; return operation }")
+        self.assertEqual(instructions(proc), [("ret", ())])
+        with self.assertRaisesRegex(ExxError, "alias operation is stale"):
+            compile_text("A f(operation → A) { value → A; value = 1; return operation }")
+        compile_text("A f(operation → A) { value → A; value = 1; return value }")
+        compile_text("A f(operation → A) { A = 1; operation = A; return operation }")
+
+    def test_keep_restores_register_aliases_and_byte_writes_keep_pair_aliases(self):
+        proc, = compile_text("A f(operation → A) { keep(AF) { A = 1 }; return operation }")
+        self.assertEqual(instructions(proc), [
+            ("push", ("af",)), ("ld", ("a", "1")), ("pop", ("af",)), ("ret", ()),
+        ])
+        proc, = compile_text("BC f(cursor → BC) clobbers(F) { column → C; ++column; return cursor }")
+        self.assertEqual(instructions(proc), [("inc", ("c",)), ("ret", ())])
+
+    def test_a_call_result_uses_the_explicit_capture_name(self):
+        source = "extern A get()\nA f(operation → A) {{ value → A; {} = get(); return {} }}"
+        compile_text(source.format("value", "value"))
+        with self.assertRaisesRegex(ExxError, "alias operation is stale"):
+            compile_text(source.format("value", "operation"))
+
     def test_typed_aliases_can_address_two_layouts_through_the_same_register(self):
-        for outer, inner in (("surface: VID_SURFACE → IY", ""), ("", "surface: VID_SURFACE → IY")):
+        for outer, inner, destination in (
+            ("surface: VID_SURFACE → IY", "", "surface"),
+            ("", "surface: VID_SURFACE → IY", "IY"),
+        ):
             with self.subTest(outer=outer):
                 procedure, = compile_text(f"""
                     (A, B) lookup(context: VID_CTX → IY, address → HL) {{
                         {outer}
                         keep(IY) {{
                             push(HL)
-                            pop(IY)
+                            pop({destination})
                             {inner}
                             B = surface->map_id
                         }}

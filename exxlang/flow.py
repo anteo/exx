@@ -1,6 +1,6 @@
 """Definite assignment and preservation of register contents across control flow."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .diagnostics import ExxError
 
@@ -12,10 +12,12 @@ class Value:
     available: bool
     # Saved locations whose bits still equal this value on every incoming path.
     saved: frozenset = frozenset()
+    # Source-level names that can still read this value.
+    aliases: frozenset = frozenset()
 
     def meet(self, other):
         return Value(self.origin if self.origin == other.origin else None,
-                     self.available and other.available, self.saved & other.saved)
+                     self.available and other.available, self.saved & other.saved, self.aliases & other.aliases)
 
 
 UNKNOWN = Value(None, False)
@@ -39,8 +41,9 @@ class Flow:
     stack: tuple
 
     @classmethod
-    def entry(cls, layout, inputs):
-        return cls({cell: Value(cell, name in inputs)
+    def entry(cls, layout, inputs, aliases):
+        names = {name: frozenset(alias for alias in aliases if name in alias.resources) for name in inputs}
+        return cls({cell: Value(cell, name in inputs, aliases=names.get(name, frozenset()))
                     for name, cells in layout.items() for cell in cells}, ())
 
     def merge(self, other, line):
@@ -52,23 +55,53 @@ class Flow:
 
     def advance(self, step, layout, protected, exit_path):
         ins = step.instruction
-        missing = [name for name in ins.reads
+        reads = step.alias_read[1] if step.alias_read is not None else ins.reads
+        missing = [name for name in reads
                    if not all(self.registers[c].available for c in layout[name])]
         if missing:
             raise ExxError(step.line, f"{', '.join(sorted(missing))} unavailable (uninitialized or clobbered)")
+        if step.alias_read is not None:
+            alias, resources = step.alias_read
+            if any(alias not in self.registers[cell].aliases for name in resources for cell in layout[name]):
+                raise ExxError(step.line, f"register alias {alias.name} is stale in {alias.register}")
+            return self
         registers = self.registers.copy()
         stack = self.stack
+        if step.alias_bind is not None:
+            alias, resources = step.alias_bind
+            for name in resources:
+                for cell in layout[name]:
+                    value = registers[cell]
+                    registers[cell] = replace(value, aliases=value.aliases | {alias})
+            return Flow(registers, stack)
+
+        owners = {}
+        for alias, resources in step.alias_outputs:
+            for name in resources:
+                for cell in layout[name]:
+                    owners.setdefault(cell, set()).add(alias)
+        changed = step.alias_write_scope | ins.writes | ins.invalidates | step.kills
+
+        def overwrite(name, value):
+            for cell in layout[name]:
+                # A byte write updates a pair in place. Replacing the whole
+                # pair gives it a new value, along with both component bytes.
+                retained = (alias for alias in self.registers[cell].aliases
+                            if name in alias.resources and alias.resources - changed)
+                registers[cell] = replace(value, aliases=frozenset(retained).union(owners.get(cell, ())))
+
         for name in step.kills | ins.invalidates:
-            registers.update((c, UNKNOWN) for c in layout[name])
+            overwrite(name, UNKNOWN)
         for name in ins.writes:
-            registers.update((c, DEFINED) for c in layout[name])
+            overwrite(name, DEFINED)
         op = ins.transfer
         if op:
             def read(cells):
                 return tuple(self.registers.get(c, UNKNOWN) for c in cells)
 
             def write(cells, values):
-                registers.update((c, v) for c, v in zip(cells, values) if c is not None)
+                registers.update((c, replace(v, aliases=v.aliases.union(owners.get(c, ()))))
+                                 for c, v in zip(cells, values) if c is not None)
 
             if op.kind == "swap":
                 write(op.first, read(op.second))
@@ -79,7 +112,7 @@ class Flow:
                     for cell in op.first:
                         if cell is not None:
                             v = registers[cell]
-                            registers[cell] = Value(v.origin, v.available, v.saved | {(step.keep_slot, cell)})
+                            registers[cell] = replace(v, saved=v.saved | {(step.keep_slot, cell)})
             elif op.kind in ("pop", "swap_stack"):
                 if not stack:
                     raise ExxError(step.line, "stack operation requires a saved word")
@@ -95,7 +128,7 @@ class Flow:
                     for cell, v in registers.items():
                         if v.saved:
                             remaining = frozenset(tag for tag in v.saved if tag[0] != step.keep_slot)
-                            registers[cell] = Value(v.origin, v.available, remaining)
+                            registers[cell] = replace(v, saved=remaining)
                 write(op.first, word.values)
                 stack = stack[:-1]
                 if op.kind == "swap_stack":

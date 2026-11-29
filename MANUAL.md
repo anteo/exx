@@ -373,6 +373,34 @@ cursor += 1
     inc hl
 ```
 
+### Register aliases after a write
+
+A register alias remains readable while the register holds a value for that
+name. A write through the physical register or another alias replaces the
+value. Declaring a second alias leaves the existing name readable. Write
+through the name you intend to use afterward.
+
+```text
+A read_config(operation → A, context: VID_CTX → IY) {
+    config → A
+    config = context->config
+    return config
+}
+```
+
+```asm
+read_config:
+    ld a, (iy + VID_CTX.config)
+    ret
+```
+
+After the assignment, reading `operation` is an error on every path that
+executes it. The analysis also covers assignments nested in expressions,
+call result captures and declared inline assembly outputs. A `keep` block
+restores the names associated with the saved value. Updating one byte of a
+pair preserves the pair alias, so `++column` with `column → C` updates
+`cursor → BC` in place. Flag aliases follow the current flag value.
+
 ### Typed register aliases
 
 Use `name: Layout → IX` or `name: Layout → IY` to give an alias a structure
@@ -1703,7 +1731,7 @@ Declare external references used solely in raw assembly using the assembler’s 
 
 ```text
 A invert(value → A) clobbers(HF, N) {
-    asm(value) → A clobbers(HF, N) {
+    asm(value) → value clobbers(HF, N) {
         cpl
     }
     return value

@@ -27,6 +27,9 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
   Load the actual address before using `surface->field` or passing the alias.
 - For an alias of BC, DE or HL, `.lo` and `.hi` name writable byte registers.
   After `addr → HL`, `addr.lo = A` emits `ld l,a`.
+- A write to a register replaces the value of its existing aliases. Write
+  through the alias you intend to keep reading. Writing one byte preserves
+  the pair alias, and `keep` restores the original aliases.
 - EXX checks call locations and clobbers. Prepare inputs explicitly, either
   before the call or with `(register = expression)` in the argument list.
 - Use `return` or the closing brace when all required results are defined.

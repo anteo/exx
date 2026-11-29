@@ -8,7 +8,7 @@ from .abi import AbiImports
 from .diagnostics import ExxError, declaration_conflict
 from .flow import Flow
 from .parser import parse
-from .ir import Directive, Instruction, Operand, StaticData, TargetError
+from .ir import Directive, Instruction, Operand, RegisterAlias, StaticData, TargetError
 from .layouts import LayoutTable, SCALAR_WIDTHS as _SCALAR_WIDTHS
 from .registry import platforms
 from .syntax import Stmt
@@ -49,6 +49,10 @@ class Step:
     # A generated push and all matching pops share the push step's index.
     keep_slot: int | None = None
     keep_live: frozenset = frozenset()
+    alias_read: tuple[RegisterAlias, frozenset[str]] | None = None
+    alias_bind: tuple[RegisterAlias, frozenset[str]] | None = None
+    alias_outputs: tuple[tuple[RegisterAlias, frozenset[str]], ...] = ()
+    alias_write_scope: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -345,8 +349,9 @@ class Lowering:
         self.proc = proc
         self.declarations = declarations
         self.symbols = declarations.procedures
-        self.aliases = {p.name: (p.register, p.type_name) for p in proc.params if p.register is not None}
-        self.layouts = {reg: layout for reg, layout in self.aliases.values() if layout}
+        self.aliases = {p.name: self.register_alias(p.name, p.register, p.type_name)
+                        for p in proc.params if p.register is not None}
+        self.layouts = {p.register: p.type_name for p in proc.params if p.register and p.type_name}
         self.stack_args = {p.name: p for p in proc.params if p.register is None}
         self.steps = []
         self.externals = set()
@@ -363,17 +368,39 @@ class Lowering:
         self.counter += 1
         return f"exx__{self.proc.name}_{self.counter}"
 
-    def emit(self, ins, line, kills=frozenset(), **keep):
+    def register_alias(self, name, register, type_name):
+        operand = self.cpu.register(register)
+        resources = self.cpu.resources(register) if operand.kind == "reg" and name != register else frozenset()
+        return RegisterAlias(name, register, type_name, resources)
+
+    def emit(self, ins, line, kills=frozenset(), **effects):
         if self.frame_active:
             frame = self.proc.frame
             transfer = ins.transfer
             writes_frame = frame in ins.writes | ins.invalidates | kills
             replaces_frame = (transfer is not None and transfer.kind in ("pop", "swap_stack")
                               and transfer.first == self.cpu.storage_layout[frame]
-                              and "keep_slot" not in keep)
+                              and "keep_slot" not in effects)
             if writes_frame or replaces_frame:
                 raise ExxError(line, f"cannot modify active frame register {frame}")
-        self.steps.append(Step(replace(ins, source_offset=self.position), line, kills, **keep))
+        self.steps.append(Step(replace(ins, source_offset=self.position), line, kills, **effects))
+
+    def read_alias(self, operand, line):
+        if operand.alias is not None and operand.alias.resources:
+            self.emit(Instruction("alias"), line,
+                      alias_read=(operand.alias, self.cpu.operand_reads(operand)))
+
+    def bind_alias(self, alias, resources, line):
+        if alias.resources:
+            self.emit(Instruction("alias"), line, alias_bind=(alias, resources))
+
+    def alias_effects(self, outputs, writes=None):
+        operands = [(op.alias, self.cpu.resources(op.text)) for op in outputs if op.kind == "reg"]
+        if writes is not None:
+            operands = [(alias, registers & writes) for alias, registers in operands]
+        return dict(alias_outputs=tuple((alias, registers) for alias, registers in operands
+                                        if alias is not None and alias.resources),
+                    alias_write_scope=frozenset().union(*(registers for _, registers in operands)))
 
     def mark(self, label, line):
         self.emit(Instruction("label", (label,)), line)
@@ -406,10 +433,11 @@ class Lowering:
         while base.kind == "field":
             path.append(base.value)
             base, = base.args
-        reg, layout = self.aliases.get(base.value, (None, None))
-        if base.kind != "name" or layout is None:
+        alias = self.aliases.get(base.value) if base.kind == "name" else None
+        if alias is None or alias.type_name is None:
             raise ExxError(expr.line, "field access requires a typed " + " or ".join(self.cpu.layout_registers) + " binding")
-        return self.member_operand(reg, layout, path[::-1], expr.line)
+        self.read_alias(self.alias_operand(base.value, expr.line), expr.line)
+        return self.member_operand(alias.register, alias.type_name, path[::-1], expr.line)
 
     def member_operand(self, reg, layout, path, line, *, prefix=()):
         type_name, offsets = self.declarations.layouts.member_path(layout, path, line)
@@ -435,26 +463,29 @@ class Lowering:
         return replace(operand, read_only=True)
 
     def alias_operand(self, name, line):
-        alias, _, member = name.partition(".")
-        if alias not in self.aliases:
+        base, _, member = name.partition(".")
+        alias = self.aliases.get(base)
+        if alias is None:
             return None
-        register, _ = self.aliases[alias]
+        register = alias.register
         if not member:
-            return self.cpu.register(register)
+            return replace(self.cpu.register(register), alias=alias)
         if member not in ("lo", "hi"):
             raise ExxError(line, f"unknown register alias member {name}")
         byte = self.cpu.register_half(register, member)
         if byte is None:
             raise ExxError(line, f"{name}: {register} has no addressable .lo or .hi register")
-        return byte
+        return replace(byte, alias=alias)
 
-    def operand(self, expr, width=0):
+    def operand(self, expr, width=0, *, read_alias=True):
         if expr.kind == "name":
             name, *path = expr.value.split(".")
             if name in self.stack_args:
                 return self.stack_operand(self.stack_args[name], path, expr.line)
             alias = self.alias_operand(expr.value, expr.line)
             if alias is not None:
+                if read_alias:
+                    self.read_alias(alias, expr.line)
                 return alias
             reg = self.cpu.register(expr.value)
             if reg:
@@ -503,11 +534,11 @@ class Lowering:
         start = len(self.steps)
         if expr.kind == "prefix_update":
             dst = self.update_register(expr)
-            self.emit(self.cpu.step_register(dst, expr.value), expr.line)
+            self.target_code((self.cpu.step_register(dst, expr.value),), expr.line, outputs=(dst,))
             operation = "register update"
         else:
             target, rhs = expr.args
-            dst = self.operand(target)
+            dst = self.operand(target, read_alias=False)
             if dst.kind != "reg":
                 raise ExxError(expr.line, "a nested assignment requires a register")
             self.assign(Stmt("assign", expr.line, rhs, target=target, op="="))
@@ -523,9 +554,15 @@ class Lowering:
             raise ExxError(expr.line, f"{expr.value} requires a register or register alias")
         return register
 
-    def target_code(self, instructions, line):
+    def target_code(self, instructions, line, *, outputs=()):
+        effects = {}
+        if outputs:
+            instructions = tuple(instructions)
+            writes = None if any(ins.transfer is not None for ins in instructions) else frozenset().union(
+                *(ins.writes for ins in instructions))
+            effects = self.alias_effects(outputs, writes)
         for ins in instructions:
-            self.emit(ins, line)
+            self.emit(ins, line, **effects)
 
     def condition(self, expr, label, truth):
         if expr.kind == "binary" and expr.value in ("==", "!=") and any(arg.kind == "bit" for arg in expr.args):
@@ -639,15 +676,15 @@ class Lowering:
         if callee is None and expr.value in self.cpu.load_names:
             if tail or targets is None or len(targets) != 1:
                 raise ExxError(expr.line, f"assign the result of {expr.value} to one register")
-            dst = self.operand(targets[0])
+            dst = self.operand(targets[0], read_alias=False)
             args = tuple(self.operand(arg) for arg in expr.args)
-            self.target_code(self.cpu.load_intrinsic(expr.value, dst, args), expr.line)
+            self.target_code(self.cpu.load_intrinsic(expr.value, dst, args), expr.line, outputs=(dst,))
             return
         if callee is None and expr.value in self.cpu.update_names:
             if targets is not None or tail:
                 raise ExxError(expr.line, f"use {expr.value} as a statement")
-            args = tuple(self.operand(arg) for arg in expr.args)
-            self.target_code(self.cpu.update_intrinsic(expr.value, args), expr.line)
+            args = tuple(self.operand(arg, read_alias=expr.value != "pop") for arg in expr.args)
+            self.target_code(self.cpu.update_intrinsic(expr.value, args), expr.line, outputs=args)
             return
         if callee is None:
             raise ExxError(expr.line, f"undeclared procedure {expr.value}")
@@ -668,14 +705,13 @@ class Lowering:
             if loc != self.cpu.register(param.register):
                 raise ExxError(arg.line, f"{callee.name}: {param.name} expects {param.register}, got {loc.text}")
             if param.type_name:
-                binding = arg.args[0] if arg.kind in ("assign", "prefix_update") else arg
-                alias = self.aliases.get(binding.value) if binding.kind == "name" else None
-                layout = alias[1] if alias is not None else self.layouts.get(loc.text)
+                layout = loc.alias.type_name if loc.alias is not None else self.layouts.get(loc.text)
                 if layout != param.type_name:
                     raise ExxError(arg.line, f"{param.name} requires layout {param.type_name}, got {layout or 'untyped register'}")
             ready |= self.cpu.resources(param.register)
+        actual = ()
         if targets is not None:
-            actual = tuple(self.operand(t) for t in targets)
+            actual = tuple(self.operand(t, read_alias=False) for t in targets)
             if actual != tuple(self.cpu.register(o) for o in callee.outputs):
                 raise ExxError(expr.line, f"{callee.name} returns ({', '.join(callee.outputs)}); capture the declared locations")
         if tail and (self.proc.outputs != callee.outputs
@@ -687,7 +723,7 @@ class Lowering:
         if jump:
             self.restore_kept(0, expr.line, ready)
         self.emit(self.cpu.call(callee.name, ready, parts(self.cpu, callee.outputs), jump),
-                  expr.line, parts(self.cpu, callee.clobbers))
+                  expr.line, parts(self.cpu, callee.clobbers), **self.alias_effects(actual))
         if cleanup:
             self.target_code(self.cpu.adjust_call_stack(cleanup), expr.line)
             if tail:
@@ -699,12 +735,12 @@ class Lowering:
             if stmt.op != "=":
                 raise ExxError(stmt.line, "bit assignment requires =")
             location, index = (self.operand(x) for x in stmt.target.args)
-            self.target_code(self.cpu.bit_store(location, index, self.operand(rhs)), stmt.line)
+            self.target_code(self.cpu.bit_store(location, index, self.operand(rhs)), stmt.line, outputs=(location,))
             return
         if rhs.kind == "call" and stmt.op == "=":
             self.call(rhs, elements(stmt.target))
             return
-        dst = self.operand(stmt.target)
+        dst = self.operand(stmt.target, read_alias=stmt.op != "=")
         if dst.kind not in ("reg", "mem", "flag"):
             raise ExxError(stmt.line, "assignment requires a writable location")
         address_reads = self.cpu.operand_reads(dst) if dst.kind == "mem" else frozenset()
@@ -715,7 +751,9 @@ class Lowering:
             src = self.update_register(rhs)
             if dst.kind != "reg" or self.cpu.resources(dst.text) & self.cpu.resources(src.text):
                 raise ExxError(rhs.line, "a postfix update requires a separate register for its old value")
-            code = self.cpu.move(dst, src) + (self.cpu.step_register(src, rhs.value),)
+            self.target_code(self.cpu.move(dst, src), stmt.line, outputs=(dst,))
+            self.target_code((self.cpu.step_register(src, rhs.value),), stmt.line, outputs=(src,))
+            return
         elif rhs.kind == "unary" and rhs.value == "~":
             src = self.value_operand(rhs.args[0], preserve=address_reads)
             code = (self.cpu.move(dst, self.operand(rhs, dst.width)) if src.kind == "imm"
@@ -738,7 +776,9 @@ class Lowering:
                 code = prefix + self.cpu.binary(dst, rhs.value, right)
         else:
             code = self.cpu.move(dst, self.value_operand(rhs, dst.width, preserve=address_reads))
-        self.target_code(code, stmt.line)
+        if not code and dst.alias is not None:
+            self.bind_alias(dst.alias, self.cpu.resources(dst.text), stmt.line)
+        self.target_code(code, stmt.line, outputs=(dst,))
 
     def returns(self, stmt):
         if stmt.value is not None:
@@ -796,7 +836,7 @@ class Lowering:
     def keep(self, stmt):
         depth = len(self.kept_words)
         for arg in stmt.value.args:
-            self.save_word(self.operand(arg), arg.line)
+            self.save_word(self.operand(arg, read_alias=False), arg.line)
         self.block(stmt.body)
         self.position = stmt.end
         self.restore_kept(depth, stmt.line)
@@ -822,17 +862,19 @@ class Lowering:
 
     def assembly(self, block):
         def locations(names, *, allow_group=False):
-            registers = []
-            for name in names:
-                alias = self.alias_operand(name, block.line)
-                registers.append(alias.text if alias is not None else name)
+            operands = tuple(self.alias_operand(name, block.line) or self.cpu.register(name) for name in names)
+            registers = [operand.text if operand is not None else name for name, operand in zip(names, operands)]
             validate_group(self.cpu, registers, block.line, allow_group)
-            return parts(self.cpu, registers)
+            return parts(self.cpu, registers), operands
 
         self.position = block.start
-        self.emit(Instruction("asm", (block.text,), reads=locations(block.inputs),
-                              writes=locations(block.outputs),
-                              invalidates=locations(block.clobbers, allow_group=True)), block.line)
+        inputs, read_operands = locations(block.inputs)
+        outputs, written_operands = locations(block.outputs)
+        clobbers, _ = locations(block.clobbers, allow_group=True)
+        for operand in read_operands:
+            self.read_alias(operand, block.line)
+        self.emit(Instruction("asm", (block.text,), reads=inputs, writes=outputs, invalidates=clobbers),
+                  block.line, **self.alias_effects(written_operands))
 
     def statement(self, stmt):
         if stmt.kind == "bind":
@@ -843,12 +885,14 @@ class Lowering:
                     raise ExxError(stmt.line, f"invalid binding {name} → {reg}")
                 if type_name and reg not in self.cpu.layout_registers:
                     raise ExxError(stmt.line, "an EXX structure pointer requires " + " or ".join(self.cpu.layout_registers))
-                self.aliases[name] = (reg, type_name or self.layouts.get(reg))
+                alias = self.register_alias(name, reg, type_name or self.layouts.get(reg))
+                self.aliases[name] = alias
+                self.bind_alias(alias, alias.resources, stmt.line)
         elif stmt.kind == "assign":
             self.assign(stmt)
         elif stmt.kind in ("prefix_update", "postfix_update"):
             dst = self.update_register(stmt.value)
-            self.emit(self.cpu.step_register(dst, stmt.value.value), stmt.line)
+            self.target_code((self.cpu.step_register(dst, stmt.value.value),), stmt.line, outputs=(dst,))
         elif stmt.kind == "label":
             self.mark(self.local_labels[stmt.value].symbol, stmt.line)
         elif stmt.kind == "goto":
@@ -889,13 +933,17 @@ class Lowering:
                 self.condition(stmt.value, end, False)
                 back_edge = self.cpu.jump(start)
             elif stmt.kind == "repeat":
-                back_edge = self.cpu.repeat_branch(self.operand(stmt.value), start)
+                counter = self.operand(stmt.value, read_alias=False)
+                back_edge = self.cpu.repeat_branch(counter, start)
             self.loop_exits.append((end, len(self.kept_words)))
             self.block(stmt.body)
             self.loop_exits.pop()
             self.position = stmt.end
             if stmt.kind == "do":
                 self.condition(stmt.value, start, True)
+            elif stmt.kind == "repeat":
+                self.read_alias(counter, stmt.line)
+                self.target_code((back_edge,), stmt.line, outputs=(counter,))
             else:
                 self.emit(back_edge, stmt.line)
             self.mark(end, stmt.line)
@@ -926,7 +974,8 @@ class Lowering:
         # Definite assignment at joins is intersection, also on loop back edges.
         layout = self.cpu.storage_layout
         protected = {cell: name for name, cells in layout.items() if name not in self.writable for cell in cells}
-        states = {0: Flow.entry(layout, inputs)}
+        parameter_aliases = tuple(self.aliases.values())
+        states = {0: Flow.entry(layout, inputs, parameter_aliases)}
         queue = deque([0])
         while queue:
             index = queue.popleft()
@@ -944,6 +993,8 @@ class Lowering:
                     queue.append(dest)
         code = []
         for index, step in enumerate(self.steps):
+            if step.instruction.mnemonic == "alias":
+                continue
             # Even unreachable raw assembly may define symbols or assembler directives.
             if index not in states and step.instruction.mnemonic != "asm":
                 continue
