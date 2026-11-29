@@ -1002,8 +1002,9 @@ class Lowering:
             if index not in states and step.instruction.mnemonic != "asm":
                 continue
             code.append(step.instruction)
-        return Procedure(self.proc.name, self.cpu.compact(code), self.externals, self.cpu.name,
-                         self.proc.start, self.proc.end)
+        outputs = parts(self.cpu, self.proc.outputs)
+        code = self.cpu.compact(code, writable=self.writable, outputs=outputs)
+        return Procedure(self.proc.name, code, self.externals, self.cpu.name, self.proc.start, self.proc.end)
 
 
 def compile_source(source: str, *, platform=None, interfaces=(), source_path=None, abi_paths=()) -> CompiledModule:

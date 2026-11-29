@@ -7,9 +7,11 @@ from ..ir import Instruction, Operand, TargetError, Transfer
 from ..layouts import offset_expression
 from ..registry import platforms
 from .z80_branches import INVERSE_CONDITION, relax_branches, remove_unused_labels
+from .z80_optimize import optimize
 
 
 FLAGS = frozenset(("CF", "Z", "S", "PV", "HF", "N"))
+CLEAR_ACCUMULATOR = Instruction("xor", ("a",), writes=FLAGS | {"A"}, encoded_size=1)
 CARRY_WRITES = frozenset(("CF", "HF", "N"))
 BYTE_REGISTERS = frozenset(("A", "B", "C", "D", "E", "H", "L"))
 WORD_PARTS = {
@@ -312,11 +314,10 @@ def constant_return(
         return None
 
     # Self-XOR always produces zero, so the old value of A is irrelevant.
-    clear_a = Instruction("xor", ("a",), writes=affected, encoded_size=1)
     if result == 0:
-        return (clear_a,)
+        return (CLEAR_ACCUMULATOR,)
     increment = Instruction("inc", ("a",), resources("A"), affected - {"CF"}, encoded_size=1)
-    return clear_a, increment
+    return CLEAR_ACCUMULATOR, increment
 
 
 def _alu_source(src: Operand) -> bool:
@@ -626,8 +627,9 @@ def branch(
     return compare, _jump(COMPARISONS[relation], label)
 
 
-def compact(code: list[Instruction]) -> tuple[Instruction, ...]:
+def compact(code: list[Instruction], *, writable=frozenset(), outputs=frozenset()) -> tuple[Instruction, ...]:
     """Fold short control-flow patterns after the ABI analysis."""
+    code = optimize(code, writable, outputs, CLEAR_ACCUMULATOR)
     compacted: list[Instruction] = []
     index = 0
     while index < len(code):
