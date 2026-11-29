@@ -1626,6 +1626,39 @@ EXX reports an error if it cannot prove that restoring a pair preserves a live r
 argument. For example, when returning A, place `return 5` after `keep(AF)` to return the new value.
 Manual pushes and pops inside the block must balance above its saved words.
 
+### Local stack buffers
+
+`stack(size, name → register) { … }` reserves uninitialized bytes for the
+block and binds their address to a register. The size must be a compile-time
+integer. Z80 supports HL, IX and IY and sizes from 1 to 65532 bytes.
+The block saves and restores the pointer register. It preserves incoming
+flags and releases the bytes on every exit without changing the results.
+A return call inside the block runs before the cleanup.
+
+```text
+extern A read_sample(sample → IX) clobbers(IX)
+A sample_status() {
+    stack(2, sample → IX) {
+        return read_sample(sample)
+    }
+}
+```
+
+```asm
+sample_status:
+    push ix
+    push af
+    ld ix, 0
+    add ix, sp
+    pop af
+    ld sp, ix
+    call read_sample
+    inc sp
+    inc sp
+    pop ix
+    ret
+```
+
 ### Stack saves
 
 `push` saves a word and `pop` restores it into the chosen pair. EXX tracks which parts were

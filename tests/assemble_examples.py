@@ -224,6 +224,19 @@ def assemble_origin(directory: Path, sjasmplus: str, z80asm: str) -> None:
     print("origin and constants: both assemblers resolved the same bytes and address")
 
 
+def assemble_stack_buffer(directory: Path, sjasmplus: str, z80asm: str) -> None:
+    directory.mkdir()
+    source = directory / "stack_buffer.exx"
+    source.write_text("A sample() { stack(7, buffer → IX) { buffer[0] = 1; return buffer[0] } }",
+                      encoding="utf-8")
+    expected = (bytes.fromhex("dd e5 f5 dd 21 fb ff dd 39 f1 dd f9 dd 36 00 01 dd 7e 00")
+                + bytes([0x33]) * 7 + bytes.fromhex("dd e1 c9"))
+    for target, assembler in (("sjasmplus", sjasmplus), ("z80asm", z80asm)):
+        if assemble(source, target, assembler, directory / target) != expected:
+            raise RuntimeError(f"{target}: incorrectly encoded scoped stack buffer")
+    print("stack buffer: both assemblers produced the expected allocation and cleanup")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sjasmplus", default=os.environ.get("SJASMPLUS", "sjasmplus"))
@@ -261,6 +274,7 @@ def main() -> int:
             assemble_long_repeat(Path(scratch) / "long", args.sjasmplus, args.z80asm)
             assemble_local_labels(Path(scratch) / "labels", args.sjasmplus, args.z80asm)
             assemble_field_address(Path(scratch) / "word", args.sjasmplus, args.z80asm)
+            assemble_stack_buffer(Path(scratch) / "stack-buffer", args.sjasmplus, args.z80asm)
     except (OSError, RuntimeError) as error:
         print(error, file=sys.stderr)
         return 1

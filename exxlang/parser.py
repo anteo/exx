@@ -5,7 +5,8 @@ import re
 
 from .diagnostics import ExxError
 from .syntax import (
-    AbiUse, AsmBlock, Constant, DataSymbol, Expr, Field, Layout, Origin, Param, Proc, Program, RegisterBinding, Stmt, Struct,
+    AbiUse, AsmBlock, Constant, DataSymbol, Expr, Field, Layout, Origin, Param, Proc, Program,
+    RegisterBinding, StackAllocation, Stmt, Struct,
 )
 from .tokenizer import Token, tokenize
 
@@ -379,6 +380,8 @@ class _Parser:
             return Stmt("asm", token.line, self._assembly())
         if token.value in {"if", "while", "do", "repeat"}:
             return self._control()
+        if token.value == "stack" and self.tokens[self.index + 1].value == "(":
+            return self._stack_allocation()
         if self._accept("break"):
             self._expect_statement_end()
             return Stmt("break", token.line)
@@ -409,6 +412,22 @@ class _Parser:
             self._expect_statement_end()
             return Stmt(target.kind, token.line, target)
         raise ExxError(token.line, "expected an assignment, binding, register update, or procedure call")
+
+    def _stack_allocation(self) -> Stmt:
+        token = self._advance()
+        self._expect("(")
+        self._skip_newlines()
+        size = self._expression()
+        self._expect(",")
+        self._skip_newlines()
+        name = self._expect_name().value
+        self._expect("→")
+        register = self._location()
+        self._skip_newlines()
+        self._expect(")")
+        self._skip_newlines()
+        value = StackAllocation(size, RegisterBinding(name, register))
+        return Stmt("stack", token.line, value, body=self._block())
 
     def _control(self) -> Stmt:
         token = self._advance()

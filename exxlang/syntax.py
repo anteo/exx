@@ -31,10 +31,16 @@ class RegisterBinding:
 
 
 @dataclass(frozen=True)
+class StackAllocation:
+    size: Expr
+    binding: RegisterBinding
+
+
+@dataclass(frozen=True)
 class Stmt:
     kind: str
     line: int
-    value: Expr | AsmBlock | str | tuple[RegisterBinding, ...] | None = None
+    value: Expr | AsmBlock | StackAllocation | str | tuple[RegisterBinding, ...] | None = None
     target: Expr | None = None
     body: tuple[Stmt, ...] = ()
     otherwise: tuple[Stmt, ...] = ()

@@ -497,7 +497,7 @@ def stack_byte_pair(low, high):
 
 
 def adjust_call_stack(delta):
-    # The outgoing area is private to one call. Its lifetime excludes any keep saves.
+    # Byte adjustments leave registers and flags intact.
     return (Instruction("inc" if delta > 0 else "dec", ("sp",), encoded_size=1),) * abs(delta)
 
 
@@ -690,14 +690,31 @@ def frame_displacement(offset, size):
     return displacement
 
 
-def setup_frame(frame, preserve_status):
-    # If AF is also saved, point past its word to the saved frame register.
-    offset = STACK_WORD_SIZE if preserve_status else 0
-    load, = move(frame, Operand("imm", str(offset)))
-    add, = binary(frame, "+", register("SP"))
+def _stack_address(reg, offset):
+    load, = move(reg, Operand("imm", str(offset)))
+    add, = binary(reg, "+", register("SP"))
     # SP is managed by the procedure ABI. Address arithmetic has no EXX flag result.
-    add = replace(add, reads=resources(frame.text), writes=resources(frame.text), invalidates=WORD_ADD_FLAGS)
+    add = replace(add, reads=resources(reg.text), writes=resources(reg.text), invalidates=WORD_ADD_FLAGS)
     return load, add
+
+
+def setup_frame(frame, preserve_status):
+    # With AF saved, point past it to the saved frame register.
+    return _stack_address(frame, STACK_WORD_SIZE if preserve_status else 0)
+
+
+def setup_stack_area(reg, size):
+    if reg is None or reg.text not in INDEX_REGISTERS | {"HL"}:
+        raise TargetError("stack buffer pointer requires HL, IX or IY")
+    if not 1 <= size <= 0x10000 - 2 * STACK_WORD_SIZE:
+        raise TargetError("stack buffer size must be in 1..65532 bytes")
+    # Form the address relative to SP after saving AF. Install it after
+    # restoring AF, so every incoming flag is preserved.
+    offset = STACK_WORD_SIZE - size
+    if offset < -0x8000:
+        offset &= 0xffff
+    install, = _ld(register("SP"), reg)
+    return _stack_address(reg, offset), replace(install, writes=frozenset())
 
 
 @platforms.register
@@ -716,6 +733,7 @@ class Z80:
     push_call_argument = staticmethod(push_call_argument)
     frame_displacement = staticmethod(frame_displacement)
     setup_frame = staticmethod(setup_frame)
+    setup_stack_area = staticmethod(setup_stack_area)
     storage_layout = STORAGE
     register = staticmethod(register)
     register_half = staticmethod(register_half)

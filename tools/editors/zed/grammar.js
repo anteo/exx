@@ -65,7 +65,7 @@ module.exports = grammar({
 
     block: $ => seq('{', repeat(choice($._statement, ';')), '}'),
     _statement: $ => choice(
-      $.if_statement, $.loop_statement, $.keep_statement, $.assembly,
+      $.if_statement, $.loop_statement, $.keep_statement, $.stack_statement, $.assembly,
       $.label, $.goto_statement, $.return_statement, 'break',
       $.assignment, $.binding, $.typed_binding, prec(1, choice($.call, $.prefix_update, $.postfix_update)),
     ),
@@ -77,6 +77,8 @@ module.exports = grammar({
       seq('do', $.block, 'while', '(', $._expression, ')'),
     ),
     keep_statement: $ => seq('keep', $.name_list, $.block),
+    stack_statement: $ => seq('stack', '(', field('size', $._expression), ',',
+      field('name', $.identifier), '→', field('register', $._location), ')', $.block),
     label: $ => seq(field('name', $.identifier), ':'),
     goto_statement: $ => seq('goto', field('target', $.identifier)),
     return_statement: $ => prec.right(seq('return', optional(choice(

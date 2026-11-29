@@ -49,6 +49,7 @@ class Step:
     # A generated push and all matching pops share the push step's index.
     keep_slot: int | None = None
     keep_live: frozenset = frozenset()
+    stack_delta: int = 0
     alias_read: tuple[RegisterAlias, frozenset[str]] | None = None
     alias_bind: tuple[RegisterAlias, frozenset[str]] | None = None
     alias_outputs: tuple[tuple[RegisterAlias, frozenset[str]], ...] = ()
@@ -60,6 +61,13 @@ class LocalLabel:
     symbol: str
     scope: tuple[int, ...]
     keep_depth: int
+
+
+@dataclass(frozen=True)
+class StackSave:
+    slot: int
+    register: Operand
+    area_size: int = 0
 
 
 def parts(cpu, names):
@@ -413,7 +421,11 @@ class Lowering:
                     raise ExxError(stmt.line, f"duplicate label {stmt.value}")
                 self.local_labels[stmt.value] = LocalLabel(self.label(), scope, keep_depth)
             if stmt.body:
-                nested_depth = keep_depth + (len(stmt.value.args) if stmt.kind == "keep" else 0)
+                nested_depth = keep_depth
+                if stmt.kind == "keep":
+                    nested_depth += len(stmt.value.args)
+                elif stmt.kind == "stack":
+                    nested_depth += 1
                 self.collect_labels(stmt.body, scope, nested_depth)
             if stmt.otherwise:
                 self.collect_labels(stmt.otherwise, scope, keep_depth)
@@ -722,15 +734,15 @@ class Lowering:
             raise ExxError(expr.line, f"tail call to {callee.name} has incompatible results")
         if callee.body is None:
             self.externals.add(callee.name)
-        jump = tail and not cleanup
+        jump = tail and not cleanup and not any(save.area_size for save in self.kept_words)
         if jump:
             self.restore_kept(0, expr.line, ready)
         self.emit(self.cpu.call(callee.name, ready, parts(self.cpu, callee.outputs), jump),
                   expr.line, parts(self.cpu, callee.clobbers), **self.alias_effects(actual))
         if cleanup:
             self.target_code(self.cpu.adjust_call_stack(cleanup), expr.line)
-            if tail:
-                self.returns(Stmt("return", expr.line))
+        if tail and not jump:
+            self.returns(Stmt("return", expr.line))
 
     def assign(self, stmt):
         rhs = stmt.value
@@ -834,7 +846,7 @@ class Lowering:
         ins, = self.cpu.update_intrinsic("push", (reg,))
         slot = len(self.steps)
         self.emit(ins, line, keep_slot=slot)
-        self.kept_words.append((slot, reg))
+        self.kept_words.append(StackSave(slot, reg))
 
     def keep(self, stmt):
         depth = len(self.kept_words)
@@ -846,13 +858,47 @@ class Lowering:
         del self.kept_words[depth:]
 
     def restore_kept(self, depth, line, live=frozenset()):
-        for slot, reg in reversed(self.kept_words[depth:]):
+        for save in reversed(self.kept_words[depth:]):
+            slot, reg = save.slot, save.register
+            if save.area_size:
+                *prefix, last = self.cpu.adjust_call_stack(save.area_size)
+                self.target_code(prefix, line)
+                self.emit(last, line, keep_slot=slot, stack_delta=-save.area_size)
             ins, = self.cpu.update_intrinsic("pop", (reg,))
             self.emit(ins, line, keep_slot=slot, keep_live=live & self.cpu.resources(reg.text))
 
-    def block(self, statements):
+    def stack_allocation(self, stmt):
+        binding = stmt.value.binding
+        if binding.name in self.aliases or binding.name in self.stack_args or self.cpu.resources(binding.name):
+            raise ExxError(stmt.line, f"invalid binding {binding.name} → {binding.register}")
+        operand = self.operand(stmt.value.size)
+        if operand.kind != "imm" or not operand.text.lstrip("-").isdecimal():
+            raise ExxError(stmt.line, "stack size must be a compile-time integer")
+        size = int(operand.text)
+        reg = self.cpu.register(binding.register)
+        address, install = self.cpu.setup_stack_area(reg, size)
+        alias = self.register_alias(binding.name, binding.register, None)
+
+        depth = len(self.kept_words)
+        self.save_word(reg, stmt.line)
+        self.save_word(self.cpu.register(self.cpu.frame_status_register), stmt.line)
+        self.target_code(address, stmt.line, outputs=(replace(reg, alias=alias),))
+        self.restore_kept(depth + 1, stmt.line)
+        self.kept_words.pop()
+        save = self.kept_words[depth]
+        self.emit(install, stmt.line, keep_slot=save.slot, stack_delta=size)
+        self.kept_words[depth] = replace(save, area_size=size)
+
+        self.block(stmt.body, alias=alias)
+        self.position = stmt.end
+        self.restore_kept(depth, stmt.line)
+        self.kept_words.pop()
+
+    def block(self, statements, *, alias=None):
         outer = self.aliases
         self.aliases = dict(outer)
+        if alias is not None:
+            self.aliases[alias.name] = alias
         self.scope += (id(statements),)
         for stmt in statements:
             try:
@@ -908,6 +954,8 @@ class Lowering:
             self.returns(stmt)
         elif stmt.kind == "keep":
             self.keep(stmt)
+        elif stmt.kind == "stack":
+            self.stack_allocation(stmt)
         elif stmt.kind == "if":
             if (self.loop_exits and self.loop_exits[-1][1] == len(self.kept_words)
                     and not stmt.otherwise and len(stmt.body) == 1

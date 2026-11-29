@@ -25,14 +25,15 @@ DEFINED = Value(None, True)
 
 
 @dataclass(frozen=True)
-class StackWord:
+class StackSlot:
     values: tuple
     keep_slot: int | None
+    area_size: int = 0
 
     def meet(self, other, line):
-        if self.keep_slot != other.keep_slot:
+        if (self.keep_slot, self.area_size) != (other.keep_slot, other.area_size):
             raise ExxError(line, "different keep saves at control-flow join")
-        return StackWord(tuple(a.meet(b) for a, b in zip(self.values, other.values)), self.keep_slot)
+        return replace(self, values=tuple(a.meet(b) for a, b in zip(self.values, other.values)))
 
 
 @dataclass
@@ -94,6 +95,12 @@ class Flow:
             overwrite(name, UNKNOWN)
         for name in ins.writes:
             overwrite(name, DEFINED)
+        if step.stack_delta > 0:
+            stack += (StackSlot((), step.keep_slot, step.stack_delta),)
+        elif step.stack_delta < 0:
+            if not stack or (stack[-1].keep_slot, stack[-1].area_size) != (step.keep_slot, -step.stack_delta):
+                raise ExxError(step.line, "manual stack operations must balance above the stack buffer")
+            stack = stack[:-1]
         op = ins.transfer
         if op:
             def read(cells):
@@ -107,7 +114,7 @@ class Flow:
                 write(op.first, read(op.second))
                 write(op.second, read(op.first))
             elif op.kind == "push":
-                stack += (StackWord(read(op.first), step.keep_slot),)
+                stack += (StackSlot(read(op.first), step.keep_slot),)
                 if step.keep_slot is not None:
                     for cell in op.first:
                         if cell is not None:
@@ -117,6 +124,8 @@ class Flow:
                 if not stack:
                     raise ExxError(step.line, "stack operation requires a saved word")
                 word = stack[-1]
+                if word.area_size:
+                    raise ExxError(step.line, "manual stack operations cannot consume the stack buffer")
                 if word.keep_slot != step.keep_slot:
                     raise ExxError(step.line, "manual stack operations must balance above the keep save")
                 if step.keep_slot is not None:
@@ -132,7 +141,7 @@ class Flow:
                 write(op.first, word.values)
                 stack = stack[:-1]
                 if op.kind == "swap_stack":
-                    stack += (StackWord(read(op.first), None),)
+                    stack += (StackSlot(read(op.first), None),)
             else:
                 raise ValueError(f"unknown transfer {op.kind}")
         if exit_path and stack:

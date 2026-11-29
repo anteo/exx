@@ -67,6 +67,9 @@ Check the listing when opcode choice, flags, size or timing matter.
 
 ## Memory, stack and declarations
 
+- `stack(7, sample → IX) { … }` binds a local seven-byte stack buffer to
+  HL, IX or IY. The block releases the buffer and restores the register
+  on every exit. Initialize bytes before reading them.
 - `A = *ptr` loads an indirect byte. `B = ptr[3]` needs IX or IY.
   For a typed register pointer, use `context->field` or `context->outer.inner`.
   A word field loads into BC, DE or HL as two byte operations.
