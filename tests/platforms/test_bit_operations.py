@@ -91,6 +91,26 @@ class BitOperationTests(unittest.TestCase):
         self.assertEqual(ins.reads, {"A"})
         self.assertEqual(ins.writes, FLAGS | {"A"})
 
+    def test_memory_increment_and_decrement(self):
+        for address, body, operands, size, reads in (
+            ("p → HL", "++*p; (*p)--", "(hl)", 1, {"H", "L"}),
+            ("p: HDR → IY", "++p->count; --p->count", "(iy + HDR.count)", 3, {"IY"}),
+            ("p → IX", "p[2]++; --p[2]", "(ix + 2)", 3, {"IX"}),
+        ):
+            with self.subTest(address=address):
+                signature = f"CF example({address}, carry → CF) clobbers(S, Z, PV, HF, N)"
+                inc, dec, _ = compile_body(signature, body + "; return carry")
+                for ins, mnemonic in ((inc, "inc"), (dec, "dec")):
+                    self.assertEqual((ins.mnemonic, ins.operands, ins.encoded_size), (mnemonic, (operands,), size))
+                    self.assertEqual(ins.reads, reads)
+                    self.assertEqual(ins.writes, FLAGS - {"CF"})
+        with self.assertRaisesRegex(ExxError, "cannot apply"):
+            compile_body("example(p → DE) clobbers(F)", "++*p")
+        with self.assertRaisesRegex(ExxError, "cannot apply"):
+            compile_source("field HDR.count: u16\nexample(p: HDR → IX) clobbers(F) { --p->count }")
+        with self.assertRaisesRegex(ExxError, "read-only"):
+            compile_body("example(value: u8) frame(IX) clobbers(F)", "++value")
+
     def test_rejects_unsupported_forms(self):
         for statement in ("A$8 = 1", "A$B = true", "A$2 = 2", "HL$2 = true",
                           "HL >>= 1", "B <<= -1", "B >>= A", "rlc(B, 256)",

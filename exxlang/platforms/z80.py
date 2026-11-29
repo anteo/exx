@@ -323,7 +323,8 @@ def _inc_dec(dst: Operand, mnemonic: str) -> Instruction | None:
     return Instruction(mnemonic, (_text(dst),), _reads(dst), writes, encoded_size=size)
 
 
-def step_register(dst: Operand, op: str) -> Instruction:
+def step_location(dst: Operand, op: str) -> Instruction:
+    _require_writable(dst)
     instruction = _inc_dec(dst, "inc" if op == "++" else "dec")
     if instruction is None:
         raise TargetError(f"cannot apply {op} to {dst.text} on Z80")
@@ -693,7 +694,7 @@ class Z80:
     operand_reads = staticmethod(_reads)
     move = staticmethod(move)
     binary = staticmethod(binary)
-    step_register = staticmethod(step_register)
+    step_location = staticmethod(step_location)
     bit_branch = staticmethod(bit_branch)
     bit_store = staticmethod(bit_store)
     unary = staticmethod(unary)

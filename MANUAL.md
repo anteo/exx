@@ -970,6 +970,22 @@ previous:
     ret
 ```
 
+### Incrementing or decrementing a memory byte
+
+Standalone `++` and `--` can update a writable byte addressed by HL, IX
+or IY. They preserve CF and update S, Z, HF, PV and N. The result of an
+update used as an expression requires a register operand.
+
+```text
+++*ptr                 // ptr → HL
+--context->field       // context: CTX → IY
+```
+
+```asm
+    inc (hl)
+    dec (iy + CTX.field)
+```
+
 ### Typed structure fields
 
 A layout name supplies the offset prefix and is checked even when the pointer is passed by

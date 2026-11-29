@@ -464,8 +464,8 @@ class _Parser:
         return value
 
     def _update(self, kind, token, target):
-        if target.kind != "name":
-            raise ExxError(token.line, f"{token.value} requires a register or register alias")
+        if target.kind not in ("name", "field", "index") and (target.kind, target.value) != ("unary", "*"):
+            raise ExxError(token.line, f"{token.value} requires a register or an addressable byte")
         return Expr(kind, token.value, (target,), token.line)
 
     def _atom(self) -> Expr:

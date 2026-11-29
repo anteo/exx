@@ -533,8 +533,8 @@ class Lowering:
             return self.operand(expr, width)
         start = len(self.steps)
         if expr.kind == "prefix_update":
-            dst = self.update_register(expr)
-            self.target_code((self.cpu.step_register(dst, expr.value),), expr.line, outputs=(dst,))
+            dst = self.update_location(expr)
+            self.target_code((self.cpu.step_location(dst, expr.value),), expr.line, outputs=(dst,))
             operation = "register update"
         else:
             target, rhs = expr.args
@@ -548,11 +548,12 @@ class Lowering:
                 raise ExxError(expr.line, f"{operation} overwrites the left operand or destination address")
         return dst
 
-    def update_register(self, expr):
-        register = self.operand(expr.args[0])
-        if register.kind != "reg":
-            raise ExxError(expr.line, f"{expr.value} requires a register or register alias")
-        return register
+    def update_location(self, expr, *, allow_memory=False):
+        location = self.operand(expr.args[0])
+        if location.kind != "reg" and not (allow_memory and location.kind == "mem"):
+            allowed = "a register or an addressable byte" if allow_memory else "a register when used as a value"
+            raise ExxError(expr.line, f"{expr.value} requires {allowed}")
+        return location
 
     def target_code(self, instructions, line, *, outputs=()):
         effects = {}
@@ -748,11 +749,11 @@ class Lowering:
             width = 0 if stmt.op in ("<<=", ">>=") else dst.width
             code = self.cpu.binary(dst, stmt.op, self.value_operand(rhs, width, self.cpu.operand_reads(dst)))
         elif rhs.kind == "postfix_update":
-            src = self.update_register(rhs)
+            src = self.update_location(rhs)
             if dst.kind != "reg" or self.cpu.resources(dst.text) & self.cpu.resources(src.text):
                 raise ExxError(rhs.line, "a postfix update requires a separate register for its old value")
             self.target_code(self.cpu.move(dst, src), stmt.line, outputs=(dst,))
-            self.target_code((self.cpu.step_register(src, rhs.value),), stmt.line, outputs=(src,))
+            self.target_code((self.cpu.step_location(src, rhs.value),), stmt.line, outputs=(src,))
             return
         elif rhs.kind == "unary" and rhs.value in ("~", "-", "!"):
             src = self.value_operand(rhs.args[0], preserve=address_reads)
@@ -891,8 +892,8 @@ class Lowering:
         elif stmt.kind == "assign":
             self.assign(stmt)
         elif stmt.kind in ("prefix_update", "postfix_update"):
-            dst = self.update_register(stmt.value)
-            self.target_code((self.cpu.step_register(dst, stmt.value.value),), stmt.line, outputs=(dst,))
+            dst = self.update_location(stmt.value, allow_memory=True)
+            self.target_code((self.cpu.step_location(dst, stmt.value.value),), stmt.line, outputs=(dst,))
         elif stmt.kind == "label":
             self.mark(self.local_labels[stmt.value].symbol, stmt.line)
         elif stmt.kind == "goto":

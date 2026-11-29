@@ -137,8 +137,9 @@ class CompilerTests(unittest.TestCase):
 
     def test_updates_require_registers_and_preserve_live_operands(self):
         for source, diagnostic in (
-            ("f() { ++1 }", "requires a register or register alias"),
-            ("f(p → HL) { (*p)++ }", "requires a register or register alias"),
+            ("f() { ++1 }", "requires a register or an addressable byte"),
+            ("A f(p → HL) clobbers(F) { A = (*p)++ }", "requires a register when used as a value"),
+            ("A f(p → HL) clobbers(F) { A = ++*p }", "requires a register when used as a value"),
             ("A f(a → A) clobbers(F) { a = a++; return a }", "requires a separate register"),
             ("f(a → A, b → B) clobbers(B, F) { if (a < b++) return }", "separate register"),
             ("A f(a → A) clobbers(F) { a = a + ++a; return a }", "overwrites the left operand"),
