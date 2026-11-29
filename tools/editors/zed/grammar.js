@@ -67,7 +67,7 @@ module.exports = grammar({
     _statement: $ => choice(
       $.if_statement, $.loop_statement, $.keep_statement, $.stack_statement, $.assembly,
       $.label, $.goto_statement, $.return_statement, 'break',
-      $.assignment, $.binding, $.typed_binding, prec(1, choice($.call, $.prefix_update, $.postfix_update)),
+      $.assignment, $.binding, $.typed_binding, $.relocation, prec(1, choice($.call, $.prefix_update, $.postfix_update)),
     ),
     _body: $ => prec.right(choice($.block, seq($._statement, optional(';')))),
     if_statement: $ => prec.right(seq('if', '(', $._expression, ')', $._body,
@@ -85,6 +85,7 @@ module.exports = grammar({
       token.immediate(prec(1, /[ \t]*(\r\n?|\n)/)), $._expression)))),
     assignment: $ => seq($._expression, $.assignment_operator, $._expression),
     binding: $ => seq($._expression, '→', choice($._location, $.name_list)),
+    relocation: $ => seq($._location, '←', field('name', $.identifier)),
     typed_binding: $ => seq(field('name', $.identifier), field('type', $.binding_type), $._location),
     // Match the type and arrow together to distinguish this from a label followed by a statement.
     binding_type: _ => /:[ \t]*[a-zA-Z_]\w*(?:[ \t]*\.[ \t]*[a-zA-Z_]\w*)*[ \t]*→/,

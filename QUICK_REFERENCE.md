@@ -27,6 +27,9 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
   Load the actual address before using `surface->field` or passing the alias.
 - For an alias of BC, DE or HL, `.lo` and `.hi` name writable byte registers.
   After `addr → HL`, `addr.lo = A` emits `ld l,a`.
+- `E ← count` copies the value of an existing register alias into E and
+  redirects the name to E through the end of the current block. Subsequent
+  reads and writes through `count` use E.
 - A write to a register replaces the value of its existing aliases. Write
   through the alias you intend to keep reading. Writing one byte preserves
   the pair alias, and `keep` restores the original aliases.

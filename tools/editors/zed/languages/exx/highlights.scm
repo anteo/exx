@@ -8,7 +8,7 @@
 [ "if" "else" "do" "while" "repeat" "break" "goto" "return" "keep"
   "extern" "data" "field" "layout" "struct" "const" "origin" "use" "frame" "stack" "clobbers" "asm" ] @keyword
 
-[ (arrow) (assignment_operator) (postfix_operator) "→" "->" "=" "++" "--" "+" "-" "*" "!" "~" "$"
+[ (arrow) (assignment_operator) (postfix_operator) "→" "←" "->" "=" "++" "--" "+" "-" "*" "!" "~" "$"
   "&" "|" "^" "&&" "||" "<<" ">>" "==" "!=" "<" "<=" ">" ">=" "?" ] @operator
 [ "(" ")" "[" "]" "{" "}" ] @punctuation.bracket
 [ "," "." ":" ";" ] @punctuation.delimiter

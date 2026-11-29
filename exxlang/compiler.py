@@ -52,6 +52,7 @@ class Step:
     stack_delta: int = 0
     alias_read: tuple[RegisterAlias, frozenset[str]] | None = None
     alias_bind: tuple[RegisterAlias, frozenset[str]] | None = None
+    alias_relocated: RegisterAlias | None = None
     alias_outputs: tuple[tuple[RegisterAlias, frozenset[str]], ...] = ()
     alias_write_scope: frozenset[str] = frozenset()
 
@@ -398,9 +399,9 @@ class Lowering:
             self.emit(Instruction("alias"), line,
                       alias_read=(operand.alias, self.cpu.operand_reads(operand)))
 
-    def bind_alias(self, alias, resources, line):
+    def bind_alias(self, alias, resources, line, *, relocated=None):
         if alias.resources:
-            self.emit(Instruction("alias"), line, alias_bind=(alias, resources))
+            self.emit(Instruction("alias"), line, alias_bind=(alias, resources), alias_relocated=relocated)
 
     def alias_effects(self, outputs, writes=None):
         operands = [(op.alias, self.cpu.resources(op.text)) for op in outputs if op.kind == "reg"]
@@ -909,6 +910,24 @@ class Lowering:
         self.scope = self.scope[:-1]
         self.aliases = outer
 
+    def relocate_alias(self, stmt):
+        dst = self.cpu.register(stmt.target.value) if stmt.target.kind == "name" else None
+        src = self.aliases.get(stmt.value)
+        if dst is None or dst.kind != "reg":
+            raise ExxError(stmt.line, "← requires a physical register on the left")
+        if src is None or not src.resources:
+            raise ExxError(stmt.line, "← requires an existing register alias on the right")
+        if src.type_name and dst.text not in self.cpu.layout_registers:
+            raise ExxError(stmt.line, "an EXX structure pointer requires " + " or ".join(self.cpu.layout_registers))
+        value = self.alias_operand(src.name, stmt.line)
+        self.read_alias(value, stmt.line)
+        if dst == value:
+            return
+        self.target_code(self.cpu.move(dst, value), stmt.line, outputs=(dst,))
+        alias = self.register_alias(src.name, dst.text, src.type_name)
+        self.bind_alias(alias, alias.resources, stmt.line, relocated=src)
+        self.aliases[src.name] = alias
+
     def assembly(self, block):
         def locations(names, *, allow_group=False):
             operands = tuple(self.alias_operand(name, block.line) or self.cpu.register(name) for name in names)
@@ -937,6 +956,8 @@ class Lowering:
                 alias = self.register_alias(name, reg, type_name or self.layouts.get(reg))
                 self.aliases[name] = alias
                 self.bind_alias(alias, alias.resources, stmt.line)
+        elif stmt.kind == "relocate":
+            self.relocate_alias(stmt)
         elif stmt.kind == "assign":
             self.assign(stmt)
         elif stmt.kind in ("prefix_update", "postfix_update"):

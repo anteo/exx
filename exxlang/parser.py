@@ -403,6 +403,10 @@ class _Parser:
                 raise ExxError(token.line, "a binding needs one register per name")
             self._expect_statement_end()
             return Stmt("bind", token.line, tuple(RegisterBinding(name, reg) for name, reg in zip(aliases, registers)))
+        if self._accept("←"):
+            name = self._expect_name().value
+            self._expect_statement_end()
+            return Stmt("relocate", token.line, name, target=target)
         if self.token.value in _ASSIGN:
             operator = self._advance().value
             value = self._expression()
@@ -411,7 +415,7 @@ class _Parser:
         if target.kind in ("call", "prefix_update", "postfix_update"):
             self._expect_statement_end()
             return Stmt(target.kind, token.line, target)
-        raise ExxError(token.line, "expected an assignment, binding, register update, or procedure call")
+        raise ExxError(token.line, "expected an assignment, binding, relocation, register update, or procedure call")
 
     def _stack_allocation(self) -> Stmt:
         token = self._advance()

@@ -373,6 +373,32 @@ cursor += 1
     inc hl
 ```
 
+### Moving a register alias
+
+`REGISTER ← name` copies the value of an existing register alias to a
+physical register of the same width using an EXX register assignment. From
+that statement through the end of the block, including nested blocks,
+reads and writes through the name use the destination register.
+
+```text
+E decrement(count → B) clobbers(F) {
+    E ← count
+    --count
+}
+```
+
+```asm
+decrement:
+    ld e, b
+    dec e
+    ret
+```
+
+The source register retains its bits. The name's previous binding becomes
+stale on paths that execute the move. The enclosing block still refers to
+its own binding, which can be read when every reaching path has preserved
+or restored it through `keep`.
+
 ### Register aliases after a write
 
 A register alias remains readable while the register holds a value for that

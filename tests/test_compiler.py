@@ -533,6 +533,51 @@ class CompilerTests(unittest.TestCase):
         compile_text("A f(operation → A) { value → A; value = 1; return value }")
         compile_text("A f(operation → A) { A = 1; operation = A; return operation }")
 
+    def test_relocate_alias_preserves_source_bits_and_redirects_access(self):
+        proc, = compile_text("""
+            (A, E) decrement(count → B) clobbers(F) {
+                E ← count
+                --count
+                A = B
+                return (A, count)
+            }
+        """)
+        self.assertEqual(instructions(proc), [
+            ("ld", ("e", "b")), ("dec", ("e",)), ("ld", ("a", "b")), ("ret", ()),
+        ])
+
+    def test_relocating_a_pair_replaces_the_destination_alias(self):
+        with self.assertRaisesRegex(ExxError, "register alias previous is stale in DE"):
+            compile_text("DE f(value → HL, previous → DE) { DE ← value; return previous }")
+        proc, = compile_text("DE f(value → HL) { DE ← value; return value }")
+        self.assertEqual(instructions(proc), [
+            ("ld", ("d", "h")), ("ld", ("e", "l")), ("ret", ()),
+        ])
+
+    def test_relocate_alias_checks_reaching_paths_and_respects_scope(self):
+        with self.assertRaisesRegex(ExxError, "register alias count is stale in E"):
+            compile_text("""
+                A f(count → B, previous → E, ready → Z) clobbers(E) {
+                    if (ready) goto read
+                    E ← count
+                read:
+                    return count
+                }
+            """)
+        with self.assertRaisesRegex(ExxError, "register alias count is stale in B"):
+            compile_text("""
+                A f(count → B, ready → Z) clobbers(E) {
+                    if (ready) { E ← count }
+                    return count
+                }
+            """)
+        compile_text("""
+            A f(count → B) clobbers(E) {
+                keep(BC) { E ← count }
+                return count
+            }
+        """)
+
     def test_keep_restores_register_aliases_and_byte_writes_keep_pair_aliases(self):
         proc, = compile_text("A f(operation → A) { keep(AF) { A = 1 }; return operation }")
         self.assertEqual(instructions(proc), [

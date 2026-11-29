@@ -69,6 +69,10 @@ class Flow:
         registers = self.registers.copy()
         stack = self.stack
         if step.alias_bind is not None:
+            if step.alias_relocated is not None:
+                for cell, value in registers.items():
+                    if step.alias_relocated in value.aliases:
+                        registers[cell] = replace(value, aliases=value.aliases - {step.alias_relocated})
             alias, resources = step.alias_bind
             for name in resources:
                 for cell in layout[name]:
