@@ -23,6 +23,20 @@ class MemoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ExxError, "D, E unavailable"):
             instructions("A f() {return *DE}")
 
+    def test_word_load_through_hl_preserves_pointer_and_carry(self):
+        for pair in ("BC", "DE"):
+            with self.subTest(pair=pair):
+                high, low = pair.lower()
+                code = instructions(f"({pair}, A, CF) f(ptr → HL, carry → CF) "
+                                    f"{{ {pair} = *ptr; A = *ptr; return ({pair}, A, carry) }}")
+                self.assertEqual(code, [("ld", (low, "(hl)")), ("inc", ("hl",)),
+                                        ("ld", (high, "(hl)")), ("dec", ("hl",)),
+                                        ("ld", ("a", "(hl)")), ("ret", ())])
+        with self.assertRaisesRegex(ExxError, "word load through HL needs BC or DE"):
+            instructions("HL f(ptr → HL) { HL = *ptr }")
+        with self.assertRaisesRegex(ExxError, "H, L unavailable"):
+            instructions("BC f() { BC = *HL }")
+
     def test_indexed_bit_and_address_of(self):
         abi = [("defs.abi", "extern data table_base\nextern data unused\nfield CTX.ptr: u16")]
         procs = compile_source("DE f(ctx: CTX → IY) {ctx[-1]$2 = true; "
@@ -64,6 +78,25 @@ class MemoryTests(unittest.TestCase):
                 instructions(prefix + source)
         with self.assertRaisesRegex(ExxError, "select a member"):
             instructions("field ROOT.sub: ENTRY\nA f(ctx: ROOT → IY) { return ctx->sub }")
+
+    def test_zero_extend_byte_into_register_pair(self):
+        code = instructions("(HL, CF) f(byte → A, carry → CF) { return (u16(byte), carry) }")
+        self.assertEqual(code, [("ld", ("l", "a")), ("ld", ("h", "0")), ("ret", ())])
+        code = instructions("HL f(byte → L) { return u16(byte) }")
+        self.assertEqual(code, [("ld", ("h", "0")), ("ret", ())])
+        with self.assertRaisesRegex(ExxError, "L unavailable"):
+            instructions("HL f() { HL = u16(L) }")
+        with self.assertRaisesRegex(ExxError, "u16 requires a byte register or its alias"):
+            instructions("HL f() { HL = u16(1) }")
+
+    def test_zero_extend_byte_in_word_arithmetic(self):
+        code = instructions("HL f(byte → A) clobbers(BC, CF, HF, N) "
+                            "{ HL = u16(byte) + (BC = OFFSET) }")
+        self.assertEqual(code, [("ld", ("bc", "OFFSET")), ("ld", ("l", "a")),
+                                ("ld", ("h", "0")), ("add", ("hl", "bc")), ("ret", ())])
+        with self.assertRaisesRegex(ExxError, "overwrites the left operand"):
+            instructions("HL f(byte → B) clobbers(BC, CF, HF, N) "
+                         "{ HL = u16(byte) + (BC = OFFSET) }")
 
     def test_copy_subtract_and_test_register_pairs(self):
         code = instructions("HL f(size → BC, skip → DE) clobbers(A, F) {"

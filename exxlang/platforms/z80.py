@@ -106,11 +106,11 @@ def field_operand(reg: str, offsets, width: int = 8) -> Operand:
     return Operand("mem", f"{reg} + {displacement}", width)
 
 
-def indirect_operand(base, offset=None):
+def indirect_operand(base, offset=None, *, width=8):
     if base.kind != "reg" or base.text not in ("BC", "DE", "HL", "IX", "IY"):
         raise TargetError("byte dereference requires BC, DE, HL, IX or IY")
     if offset is None:
-        return Operand("mem", base.text, 8)
+        return Operand("mem", base.text, width if base.text == "HL" else 8)
     if base.text not in INDEX_REGISTERS or offset.kind != "imm":
         raise TargetError("indexed access requires IX or IY and a constant displacement")
     value = _literal(offset.text)
@@ -122,6 +122,12 @@ def indirect_operand(base, offset=None):
 
 def absolute_operand(address, width):
     return Operand("mem", address.text, width)
+
+
+def zero_extend(src):
+    if src.kind != "reg" or src.text not in BYTE_REGISTERS:
+        raise TargetError("u16 requires a byte register or its alias")
+    return Operand("zero_extended_byte", src.text, 16)
 
 
 def _literal(text: str) -> int | None:
@@ -160,7 +166,7 @@ def _text(operand: Operand) -> str:
 
 
 def _reads(operand: Operand) -> frozenset[str]:
-    if operand.kind in ("reg", "flag"):
+    if operand.kind in ("reg", "flag", "zero_extended_byte"):
         return resources(operand.text)
     if operand.kind == "mem":
         base, _ = _indirect(operand)
@@ -254,6 +260,21 @@ def _field_word_move(dst, src):
 
 def move(dst: Operand, src: Operand) -> tuple[Instruction, ...]:
     _require_writable(dst)
+    if src.kind == "zero_extended_byte":
+        if dst.kind != "reg" or dst.text not in DATA_PAIRS:
+            raise TargetError("assign a u16 conversion to BC, DE or HL")
+        low, high = register(dst.text[1]), register(dst.text[0])
+        value = register(src.text)
+        clear, = _ld(high, Operand("imm", "0"))
+        if low == value:
+            return (replace(clear, reads=resources(low.text), writes=resources(dst.text)),)
+        return _ld(low, value) + (clear,)
+    if src.kind == "mem" and src.width == 16 and src.text == "HL":
+        if dst.kind != "reg" or dst.text not in ("BC", "DE"):
+            raise TargetError("a word load through HL needs BC or DE to preserve the pointer")
+        # Analyze the sequence as a single operation. Its internal pointer
+        # adjustments cancel out and preserve all flags.
+        return (Instruction("load_word_hl", (dst.text,), resources("HL"), resources(dst.text), encoded_size=4),)
     for operand in (dst, src):
         if operand.kind == "mem" and operand.width == 16 and _indirect(operand)[0] in INDEX_REGISTERS:
             return _field_word_move(dst, src)
@@ -619,6 +640,15 @@ def compact(code: list[Instruction]) -> tuple[Instruction, ...]:
             index += 1
             continue
         index += 1
+        if instruction.mnemonic == "load_word_hl":
+            destination, = instruction.operands
+            low, high = register(destination[1]), register(destination[0])
+            pointer = register("HL")
+            memory = Operand("mem", "HL", 8)
+            sequence = (*_ld(low, memory), _inc_dec(pointer, "inc"),
+                        *_ld(high, memory), _inc_dec(pointer, "dec"))
+            compacted.extend(replace(ins, source_offset=instruction.source_offset) for ins in sequence)
+            continue
         if instruction.mnemonic != "jp":
             compacted.append(instruction)
             continue
@@ -691,6 +721,7 @@ class Z80:
     field_operand = staticmethod(field_operand)
     indirect_operand = staticmethod(indirect_operand)
     absolute_operand = staticmethod(absolute_operand)
+    zero_extend = staticmethod(zero_extend)
     operand_reads = staticmethod(_reads)
     move = staticmethod(move)
     binary = staticmethod(binary)

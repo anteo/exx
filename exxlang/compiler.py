@@ -513,6 +513,8 @@ class Lowering:
             raise ExxError(expr.line, "assign a postfix update to a separate register to use its old value")
         if expr.kind == "field":
             return self.field_operand(expr)
+        if expr.kind == "zero_extend":
+            return self.cpu.zero_extend(self.operand(expr.args[0], 8))
         if expr.kind == "unary" and expr.value == "&":
             return self.declarations.data_address(expr.args[0], self.externals)
         if expr.kind == "index":
@@ -522,7 +524,7 @@ class Lowering:
             address = self.operand(expr.args[0])
             if address.kind == "imm":
                 return self.cpu.absolute_operand(address, width or 8)
-            return self.cpu.indirect_operand(address)
+            return self.cpu.indirect_operand(address, width=width or 8)
         value = constant_operand(expr, width, self.operand)
         if value is not None:
             return value

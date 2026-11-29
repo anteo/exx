@@ -263,6 +263,8 @@ class _Parser:
             if following.kind == "name" or following.value == "?":
                 result()
         name = self._expect_name().value
+        if name == "u16":
+            raise ExxError(line, "u16 is reserved for byte extension")
         self._expect("(")
         params = []
         if not self._accept(")"):
@@ -495,7 +497,12 @@ class _Parser:
         if token.kind == "name":
             name = self._qualified_name()
             if self._accept("("):
-                return Expr("call", name, self._list_tail(self._call_argument), token.line)
+                args = self._list_tail(self._call_argument)
+                if name == "u16":
+                    if len(args) != 1:
+                        raise ExxError(token.line, "u16 expects one byte operand")
+                    return Expr("zero_extend", name, args, token.line)
+                return Expr("call", name, args, token.line)
             value = Expr("name", name, (), token.line)
             if self._accept("->"):
                 while True:

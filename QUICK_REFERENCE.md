@@ -50,6 +50,7 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
 | Compare unsigned bytes | `if (A < E) …` or `if ((A = value) == 5) …`. An operand must be A or its alias. `if (!A)` tests zero. |
 | Walk a loop | `while (condition) { … }` tests first. `do { … } while (condition)` runs the body first. `repeat(B)` emits DJNZ semantics, including the initial-zero case. `break` exits the innermost loop. A local `name:` can be reached with `goto name`. |
 | Move or update a value | `A = value`, `++row`, `A = row++`, `HL += DE`, `IY += (DE = OFFSET + BASE)`. Nested assignment makes the scratch register explicit. A postfix result needs a separate destination register. |
+| Extend a byte to a word | `HL = u16(A)` clears H and puts A in L. `HL = u16(A) + BC` extends the byte before adding the register pair. |
 | Update a memory byte | `++*ptr`, `--context->field`. Standalone updates address a writable byte through HL, IX or IY and preserve CF. |
 | Test or change bits | `if (value$3) …`, `value$3 = 1`, `A &= mask`, `A \|= mask`, `A ^= mask`, `A = ~A`. |
 | Shift, rotate or use carry | `B >>= 2`, `sra(D)`, `rl(E)`, `rlc(B)`, `rr(E)`, `rrc(B)`, `adc(HL, DE)`, `sbc(A, E)`. Shift counts are compile-time integers. |
@@ -69,6 +70,8 @@ Check the listing when opcode choice, flags, size or timing matter.
 - `A = *ptr` loads an indirect byte. `B = ptr[3]` needs IX or IY.
   For a typed register pointer, use `context->field` or `context->outer.inner`.
   A word field loads into BC, DE or HL as two byte operations.
+- `BC = *ptr` or `DE = *ptr` with `ptr` in HL reads a little-endian word
+  and preserves HL and all flags.
 - `value: u8` is an incoming packed stack argument. Use `value: u8 → stack[8]`
   for an explicit byte offset from entry SP. `frame(IX)` or `frame(IY)` is
   required to read incoming arguments. The caller removes them. A stack

@@ -955,6 +955,24 @@ A = *src
     ld (hl), a
 ```
 
+### Word loads through HL
+
+`BC = *ptr` or `DE = *ptr` reads two consecutive bytes through a pointer
+in HL, low byte first. The load preserves HL and all flags.
+
+```text
+BC load_word(ptr → HL) { return *ptr }
+```
+
+```asm
+load_word:
+    ld c, (hl)
+    inc hl
+    ld b, (hl)
+    dec hl
+    ret
+```
+
 ### Indexed bytes
 
 An IX or IY pointer accepts a constant displacement from −128 to 127. The host assembler
@@ -1265,6 +1283,23 @@ IY adjust(base → IY) clobbers(DE, CF, HF, N) {
 adjust:
     ld de, 0 + (BS_WORKSPACE_OFF + RST8_DATA_OFF)
     add iy, de
+    ret
+```
+
+### Zero extension from byte to word
+
+`u16(byte)` copies a byte register or its alias into the low half of BC, DE
+or HL and clears the high half. The conversion preserves flags. In word
+arithmetic it can initialize the destination, as in `HL = u16(A) + BC`.
+
+```text
+HL widen(byte → A) { return u16(byte) }
+```
+
+```asm
+widen:
+    ld l, a
+    ld h, 0
     ret
 ```
 
