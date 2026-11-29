@@ -10,6 +10,7 @@ from .z80_branches import INVERSE_CONDITION, relax_branches, remove_unused_label
 
 
 FLAGS = frozenset(("CF", "Z", "S", "PV", "HF", "N"))
+CARRY_WRITES = frozenset(("CF", "HF", "N"))
 BYTE_REGISTERS = frozenset(("A", "B", "C", "D", "E", "H", "L"))
 WORD_PARTS = {
     "AF": frozenset(("A",)) | FLAGS,
@@ -261,11 +262,10 @@ def move(dst: Operand, src: Operand) -> tuple[Instruction, ...]:
     if dst.kind == "flag":
         value = _literal(src.text) if src.kind == "imm" else None
         if dst.text == "CF" and value in (0, 1):
-            effects = frozenset(("CF", "HF", "N"))
-            set_carry = Instruction("scf", writes=effects)
+            set_carry = Instruction("scf", writes=CARRY_WRITES)
             if value == 1:
                 return (set_carry,)
-            return (set_carry, Instruction("ccf", reads=frozenset(("CF",)), writes=effects))
+            return (set_carry, _complement_carry())
     elif src.kind != "flag" and (src.kind == "imm" or dst.width == src.width):
         if dst.width == 8 and _byte_load(dst, src):
             return _ld(dst, src)
@@ -390,13 +390,24 @@ def bit_store(location, index, value):
     return (bit_instruction("set" if value.text == "1" else "res", location, index),)
 
 
-def complement(dst, src):
-    if dst != src or dst != register("A"):
-        raise TargetError("byte complement requires A = ~A")
-    return (Instruction("cpl", reads=resources("A"), writes=resources("A") | {"HF", "N"}),)
+def _complement_carry():
+    return Instruction("ccf", reads=frozenset(("CF",)), writes=CARRY_WRITES, encoded_size=1)
+
+
+def unary(dst, op, src):
+    if op == "!":
+        if dst != register("CF") or src != dst:
+            raise TargetError("carry inversion requires CF = !CF")
+        return (_complement_carry(),)
+    if dst != register("A") or src != dst:
+        raise TargetError(f"accumulator operation requires A = {op}A")
+    if op == "~":
+        return (Instruction("cpl", reads=resources("A"), writes=resources("A") | {"HF", "N"}),)
+    return (Instruction("neg", reads=resources("A"), writes=resources("A") | FLAGS, encoded_size=2),)
 
 
 _SHIFT_MNEMONICS = {"sra", "rlc", "rrc", "rl", "rr"}
+_ACCUMULATOR_ROTATES = {"rlca", "rrca", "rla", "rra"}
 
 
 def _require_writable(operand):
@@ -435,6 +446,11 @@ def update_intrinsic(name, operands):
     if name == "out" and len(operands) == 2:
         port, value = operands
         return _port_instruction(False, value, port)
+    if name in _ACCUMULATOR_ROTATES:
+        if operands:
+            raise TargetError(f"{name}() takes no operands")
+        reads = frozenset(("A", "CF")) if name in ("rla", "rra") else resources("A")
+        return (Instruction(name, reads=reads, writes=resources("A") | CARRY_WRITES, encoded_size=1),)
     if name in _SHIFT_MNEMONICS and len(operands) in (1, 2):
         count = operands[1] if len(operands) == 2 else Operand("imm", "1")
         return shift(operands[0], name, count)
@@ -680,8 +696,8 @@ class Z80:
     step_register = staticmethod(step_register)
     bit_branch = staticmethod(bit_branch)
     bit_store = staticmethod(bit_store)
-    complement = staticmethod(complement)
-    update_names = _SHIFT_MNEMONICS | {"adc", "sbc", "out"} | _TRANSFER_NAMES | _BLOCK_OPS.keys()
+    unary = staticmethod(unary)
+    update_names = _SHIFT_MNEMONICS | _ACCUMULATOR_ROTATES | {"adc", "sbc", "out"} | _TRANSFER_NAMES | _BLOCK_OPS.keys()
     load_names = {"in"}
     load_intrinsic = staticmethod(load_intrinsic)
     update_intrinsic = staticmethod(update_intrinsic)

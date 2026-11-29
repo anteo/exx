@@ -754,10 +754,10 @@ class Lowering:
             self.target_code(self.cpu.move(dst, src), stmt.line, outputs=(dst,))
             self.target_code((self.cpu.step_register(src, rhs.value),), stmt.line, outputs=(src,))
             return
-        elif rhs.kind == "unary" and rhs.value == "~":
+        elif rhs.kind == "unary" and rhs.value in ("~", "-", "!"):
             src = self.value_operand(rhs.args[0], preserve=address_reads)
-            code = (self.cpu.move(dst, self.operand(rhs, dst.width)) if src.kind == "imm"
-                    else self.cpu.complement(dst, src))
+            code = (self.cpu.move(dst, self.operand(rhs, dst.width)) if src.kind == "imm" and rhs.value != "!"
+                    else self.cpu.unary(dst, rhs.value, src))
         elif rhs.kind == "binary" and rhs.value in _BINARY:
             left = self.value_operand(rhs.args[0], dst.width, address_reads)
             right_width = 0 if rhs.value in ("<<", ">>") else dst.width

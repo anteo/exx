@@ -1404,6 +1404,19 @@ A = ~A
     cpl
 ```
 
+### Accumulator negation
+
+`A = -A` selects `neg` and updates all six modeled flags. The same form
+works with an alias of A as the destination and source.
+
+```text
+A = -A
+```
+
+```asm
+    neg
+```
+
 ### Logical byte shifts
 
 `<<=` shifts left and `>>=` shifts right, filling with zeros. Byte shifts and rotations accept a
@@ -1472,6 +1485,33 @@ rr(E)
 ```asm
     sra d
     rr e
+```
+
+### Single-byte accumulator rotations
+
+`rlca()`, `rrca()`, `rla()` and `rra()` select the one-byte instructions
+with a fixed accumulator operand. They update A and CF, clear HF and N,
+and preserve S, Z and PV. `rla()` and `rra()` also read the incoming CF.
+
+```text
+rrca()
+```
+
+```asm
+    rrca
+```
+
+### Carry inversion
+
+`CF = !CF` requires an available carry flag and selects `ccf`. It copies
+the old CF into HF, flips CF and clears N.
+
+```text
+CF = !CF
+```
+
+```asm
+    ccf
 ```
 
 ### Addition with carry

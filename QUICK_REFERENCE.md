@@ -52,6 +52,8 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
 | Move or update a value | `A = value`, `++row`, `A = row++`, `HL += DE`, `IY += (DE = OFFSET + BASE)`. Nested assignment makes the scratch register explicit. A postfix result needs a separate destination register. |
 | Test or change bits | `if (value$3) …`, `value$3 = 1`, `A &= mask`, `A \|= mask`, `A ^= mask`, `A = ~A`. |
 | Shift, rotate or use carry | `B >>= 2`, `sra(D)`, `rl(E)`, `rlc(B)`, `rr(E)`, `rrc(B)`, `adc(HL, DE)`, `sbc(A, E)`. Shift counts are compile-time integers. |
+| Rotate A without changing S, Z or PV | `rlca()`, `rrca()`, `rla()`, `rra()`. |
+| Complement carry or negate A | `CF = !CF` emits `ccf`. `A = -A` emits `neg`. |
 | Save and restore | `keep(BC, AF) { … }`, or balanced `push(BC)` and `pop(BC)`. `keep` restores on every exit from its block. |
 | Exchange registers | `ex(DE, HL)`, `ex_sp(IX)`, `ex(AF)` and `exx()`. Name shadow pairs as `AF'`, `BC'`, `DE'` and `HL'` in ABI contracts. |
 | Port and block operations | `D = in(BC)`, `out(0xFE, A)`, `ldir(DE, HL, BC)`, `cpir(HL, A, BC)`, `inir(HL, C, B)`, `otir(C, HL, B)`. A block operation also accepts empty parentheses. |

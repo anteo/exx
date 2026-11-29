@@ -65,9 +65,35 @@ class BitOperationTests(unittest.TestCase):
         with self.assertRaisesRegex(ExxError, "CF unavailable"):
             compile_body("A example(x → A) clobbers(F)", "adc(x, 1); return x")
 
+    def test_single_byte_accumulator_rotations_keep_status_flags(self):
+        for mnemonic in ("rlca", "rrca", "rla", "rra"):
+            with self.subTest(mnemonic=mnemonic):
+                signature = "(A, CF, S, Z, PV) example(A → A, c → CF, sign → S, zero → Z, parity → PV) clobbers(HF, N)"
+                ins, ret = compile_body(signature, f"{mnemonic}()")
+                self.assertEqual((ins.mnemonic, ins.operands, ins.encoded_size), (mnemonic, (), 1))
+                self.assertEqual(ins.reads, {"A", "CF"} if mnemonic in ("rla", "rra") else {"A"})
+                self.assertEqual(ins.writes, {"A", "CF", "HF", "N"})
+                self.assertEqual(ret.mnemonic, "ret")
+                with self.assertRaisesRegex(ExxError, "takes no operands"):
+                    compile_body(signature, f"{mnemonic}(A)")
+        with self.assertRaisesRegex(ExxError, "CF unavailable"):
+            compile_body("A example(A → A) clobbers(CF, HF, N)", "rra()")
+
+    def test_carry_inversion_and_accumulator_negation(self):
+        ins, _ = compile_body("CF example(c → CF) clobbers(HF, N)", "CF = !c")
+        self.assertEqual((ins.mnemonic, ins.operands, ins.encoded_size), ("ccf", (), 1))
+        self.assertEqual(ins.reads, {"CF"})
+        self.assertEqual(ins.writes, {"CF", "HF", "N"})
+        with self.assertRaisesRegex(ExxError, "CF unavailable"):
+            compile_body("CF example() clobbers(HF, N)", "CF = !CF")
+        ins, _ = compile_body("A example(value → A) clobbers(F)", "value = -value; return value")
+        self.assertEqual((ins.mnemonic, ins.operands, ins.encoded_size), ("neg", (), 2))
+        self.assertEqual(ins.reads, {"A"})
+        self.assertEqual(ins.writes, FLAGS | {"A"})
+
     def test_rejects_unsupported_forms(self):
         for statement in ("A$8 = 1", "A$B = true", "A$2 = 2", "HL$2 = true",
                           "HL >>= 1", "B <<= -1", "B >>= A", "rlc(B, 256)",
-                          "B = ~B", "sbc(DE, HL)"):
+                          "B = ~B", "B = -B", "A = !A", "sbc(DE, HL)"):
             with self.subTest(statement=statement), self.assertRaises(ExxError):
                 compile_body("example(a → A, b → B, p → HL) clobbers(A, B, HL, F)", statement)
