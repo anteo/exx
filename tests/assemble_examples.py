@@ -237,6 +237,21 @@ def assemble_stack_buffer(directory: Path, sjasmplus: str, z80asm: str) -> None:
     print("stack buffer: both assemblers produced the expected allocation and cleanup")
 
 
+def assemble_decimal_adjust(directory: Path, sjasmplus: str, z80asm: str) -> None:
+    directory.mkdir()
+    source = directory / "decimal_adjust.exx"
+    source.write_text(
+        "A pack(value → A) clobbers(BC, F) {\n"
+        "    C = value; A = 0; B = 8; repeat (B) { C <<= 1; adc(A, A); daa() }\n"
+        "}\n", encoding="utf-8",
+    )
+    expected = bytes.fromhex("4f af 06 08 cb 21 8f 27 10 fa c9")
+    for target, assembler in (("sjasmplus", sjasmplus), ("z80asm", z80asm)):
+        if assemble(source, target, assembler, directory / target) != expected:
+            raise RuntimeError(f"{target}: incorrectly encoded decimal adjustment")
+    print("decimal adjust: both assemblers produced the expected binary-to-BCD loop")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sjasmplus", default=os.environ.get("SJASMPLUS", "sjasmplus"))
@@ -275,6 +290,7 @@ def main() -> int:
             assemble_local_labels(Path(scratch) / "labels", args.sjasmplus, args.z80asm)
             assemble_field_address(Path(scratch) / "word", args.sjasmplus, args.z80asm)
             assemble_stack_buffer(Path(scratch) / "stack-buffer", args.sjasmplus, args.z80asm)
+            assemble_decimal_adjust(Path(scratch) / "decimal-adjust", args.sjasmplus, args.z80asm)
     except (OSError, RuntimeError) as error:
         print(error, file=sys.stderr)
         return 1

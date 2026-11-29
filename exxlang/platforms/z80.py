@@ -469,9 +469,12 @@ def update_intrinsic(name, operands):
     if name == "out" and len(operands) == 2:
         port, value = operands
         return _port_instruction(False, value, port)
-    if name in _ACCUMULATOR_ROTATES:
+    if name in _ACCUMULATOR_ROTATES or name == "daa":
         if operands:
             raise TargetError(f"{name}() takes no operands")
+        if name == "daa":
+            return (Instruction("daa", reads=resources("A") | CARRY_WRITES,
+                                writes=resources("A") | (FLAGS - {"N"}), encoded_size=1),)
         reads = frozenset(("A", "CF")) if name in ("rla", "rra") else resources("A")
         return (Instruction(name, reads=reads, writes=resources("A") | CARRY_WRITES, encoded_size=1),)
     if name in _SHIFT_MNEMONICS and len(operands) in (1, 2):
@@ -749,7 +752,8 @@ class Z80:
     bit_branch = staticmethod(bit_branch)
     bit_store = staticmethod(bit_store)
     unary = staticmethod(unary)
-    update_names = _SHIFT_MNEMONICS | _ACCUMULATOR_ROTATES | {"adc", "sbc", "out"} | _TRANSFER_NAMES | _BLOCK_OPS.keys()
+    update_names = (_SHIFT_MNEMONICS | _ACCUMULATOR_ROTATES | {"adc", "sbc", "daa", "out"}
+                    | _TRANSFER_NAMES | _BLOCK_OPS.keys())
     load_names = {"in"}
     load_intrinsic = staticmethod(load_intrinsic)
     update_intrinsic = staticmethod(update_intrinsic)

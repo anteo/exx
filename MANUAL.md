@@ -1591,6 +1591,25 @@ sbc(A, E)
     sbc a, e
 ```
 
+### Decimal adjustment
+
+`daa()` applies Z80 decimal adjustment to A after packed BCD arithmetic.
+It reads A, CF, HF and N. It updates A, CF, HF, S, Z and PV and preserves N.
+
+```text
+A add_nine(value → A) clobbers(F) {
+    A += 0x09
+    daa()
+}
+```
+
+```asm
+add_nine:
+    add a, 9
+    daa
+    ret
+```
+
 ## Stack and register banks
 
 ### Scoped register saves

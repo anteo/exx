@@ -79,6 +79,17 @@ class BitOperationTests(unittest.TestCase):
         with self.assertRaisesRegex(ExxError, "CF unavailable"):
             compile_body("A example(A → A) clobbers(CF, HF, N)", "rra()")
 
+    def test_decimal_adjust_reads_arithmetic_flags_and_preserves_n(self):
+        signature = "(A, N) example(A → A, carry → CF, half → HF, subtract → N) clobbers(S, Z, PV, CF, HF)"
+        ins, _ = compile_body(signature, "daa(); return (A, subtract)")
+        self.assertEqual((ins.mnemonic, ins.operands, ins.encoded_size), ("daa", (), 1))
+        self.assertEqual(ins.reads, {"A", "CF", "HF", "N"})
+        self.assertEqual(ins.writes, {"A"} | (FLAGS - {"N"}))
+        with self.assertRaisesRegex(ExxError, "CF, HF, N unavailable"):
+            compile_body("A example(A → A) clobbers(F)", "daa()")
+        with self.assertRaisesRegex(ExxError, "takes no operands"):
+            compile_body(signature, "daa(A)")
+
     def test_carry_inversion_and_accumulator_negation(self):
         ins, _ = compile_body("CF example(c → CF) clobbers(HF, N)", "CF = !c")
         self.assertEqual((ins.mnemonic, ins.operands, ins.encoded_size), ("ccf", (), 1))
