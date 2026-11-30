@@ -53,6 +53,26 @@ class BitOperationTests(unittest.TestCase):
         word = compile_body("HL example(x → HL) clobbers(CF, HF, N)", "x <<= 1; return x")
         self.assertEqual((word[0].mnemonic, word[0].operands), ("add", ("hl", "hl")))
 
+    def test_word_right_shift_carries_between_bytes(self):
+        for pair in ("BC", "DE", "HL"):
+            with self.subTest(pair=pair):
+                high, low = pair
+                signature = f"({pair}, CF) example(x → {pair}) clobbers(S, Z, HF, PV, N)"
+                code = compile_body(signature, "x >>= 3; return (x, CF)")
+                step = [("srl", (high.lower(),), 2), ("rr", (low.lower(),), 2)]
+                self.assertEqual([(ins.mnemonic, ins.operands, ins.encoded_size) for ins in code],
+                                 step * 3 + [("ret", (), 1)])
+                self.assertEqual(code[0].reads, {high})
+                self.assertEqual(code[0].writes, FLAGS | {high})
+                self.assertEqual(code[1].reads, {low, "CF"})
+                self.assertEqual(code[1].writes, FLAGS | {low})
+
+        alias = compile_body("HL example(x → HL) clobbers(F)", "column → HL; column = x >> 1; return column")
+        self.assertEqual([(ins.mnemonic, ins.operands) for ins in alias],
+                         [("srl", ("h",)), ("rr", ("l",)), ("ret", ())])
+        zero = compile_body("(HL, CF) example(x → HL, carry → CF)", "x >>= 0; return (x, carry)")
+        self.assertEqual([ins.mnemonic for ins in zero], ["ret"])
+
     def test_adc_sbc_effects_and_operands(self):
         for mnemonic in ("adc", "sbc"):
             for dst, src in (("A", "B"), ("HL", "DE")):

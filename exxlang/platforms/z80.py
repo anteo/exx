@@ -450,6 +450,11 @@ def shift(location, operation, count):
     n = _literal(count.text) if count.kind == "imm" else None
     if n is None or not 0 <= n <= 255:
         raise TargetError("shift or rotation count must be a known integer in 0..255")
+    if operation == ">>" and location.kind == "reg" and location.text in DATA_PAIRS:
+        high = register_half(location.text, "hi")
+        low = register_half(location.text, "lo")
+        one = Operand("imm", "1")
+        return (shift(high, ">>", one) + shift(low, "rr", one)) * n
     if operation == "<<" and location == register("HL"):
         instruction, = binary(location, "+", location)
     elif _byte_location(location):

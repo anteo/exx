@@ -1536,6 +1536,27 @@ HL <<= 1
     add hl, hl
 ```
 
+### Logical word right shift
+
+`>>=` shifts BC, DE or HL right in place. `HL = value >> 3` assigns a
+shifted word to HL. The step count must be known to EXX (0–255).
+Each step shifts the high byte with `srl` and feeds its carry into `rr`
+on the low byte. The final CF holds the last bit shifted out of the word.
+S, Z and PV describe the final low byte. Zero steps preserve flags.
+
+```text
+HL >>= 3
+```
+
+```asm
+    srl h
+    rr l
+    srl h
+    rr l
+    srl h
+    rr l
+```
+
 ### Multiplication by a power of two
 
 `*=` multiplies a register in place. To assign a product, use
