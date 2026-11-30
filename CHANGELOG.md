@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.4.0
+
+### Documentation
+
+- (exx) simplify the stack structure example
+- (examples) demonstrate stack calls with structures
+
+### Features
+
+- (syntax) **Breaking.** spell shadow register pairs with apostrophes
+- (build) generate Make dependencies for ABI imports
+- (abi) support optional procedure results
+- (abi) support typed register aliases
+- (abi) detect stale register aliases
+- (z80) add accumulator rotates and unary operations
+- (z80) allow incrementing and decrementing memory bytes
+- (z80) support word loads through HL and byte widening
+- (stack) add scoped stack buffers
+- (z80) support decimal adjust instruction
+- (aliases) support explicit register relocation
+- (z80) support power-of-two multiplication
+
+### Fixes
+
+- (quicklook) highlight lowercase shadow registers
+
+### Performance
+
+- (z80) merge identical return sequences
+- (z80) omit jumps to adjacent procedures
+- (z80) hoist common loads and shorten zero assignments
+
 ## v0.3.0
 
 ### Documentation
