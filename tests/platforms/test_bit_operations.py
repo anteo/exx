@@ -129,10 +129,17 @@ class BitOperationTests(unittest.TestCase):
                 self.assertEqual(ins.reads, {"A", "CF"} if mnemonic in ("rla", "rra") else {"A"})
                 self.assertEqual(ins.writes, {"A", "CF", "HF", "N"})
                 self.assertEqual(ret.mnemonic, "ret")
-                with self.assertRaisesRegex(ExxError, "takes no operands"):
-                    compile_body(signature, f"{mnemonic}(A)")
+                for count, repeats in (("1", 1), ("1 + 2", 3), ("0", 0)):
+                    code = compile_body(signature, f"{mnemonic}({count})")
+                    self.assertEqual(code, (ins,) * repeats + (ret,))
+                for count in ("A", "-1", "256"):
+                    with self.assertRaisesRegex(ExxError, "must be a known integer in 0..255"):
+                        compile_body(signature, f"{mnemonic}({count})")
+                with self.assertRaisesRegex(ExxError, "expects an optional rotation count"):
+                    compile_body(signature, f"{mnemonic}(1, 2)")
         with self.assertRaisesRegex(ExxError, "CF unavailable"):
-            compile_body("A example(A → A) clobbers(CF, HF, N)", "rra()")
+            compile_body("A example(A → A) clobbers(CF, HF, N)", "rra(3)")
+        self.assertEqual([ins.mnemonic for ins in compile_body("example()", "rra(0)")], ["ret"])
 
     def test_decimal_adjust_reads_arithmetic_flags_and_preserves_n(self):
         signature = "(A, N) example(A → A, carry → CF, half → HF, subtract → N) clobbers(S, Z, PV, CF, HF)"

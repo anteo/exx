@@ -1635,12 +1635,16 @@ rr(E)
 `rlca()`, `rrca()`, `rla()` and `rra()` select the one-byte instructions
 with a fixed accumulator operand. They update A and CF, clear HF and N,
 and preserve S, Z and PV. `rla()` and `rra()` also read the incoming CF.
+The optional step count must be known to EXX (0–255). With no argument,
+EXX emits one instruction. A count of zero preserves A and flags.
 
 ```text
-rrca()
+rrca(3)
 ```
 
 ```asm
+    rrca
+    rrca
     rrca
 ```
 

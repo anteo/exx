@@ -445,11 +445,16 @@ def _require_writable(operand):
         raise TargetError("stack parameters are read-only")
 
 
-def shift(location, operation, count):
-    _require_writable(location)
+def _shift_count(count):
     n = _literal(count.text) if count.kind == "imm" else None
     if n is None or not 0 <= n <= 255:
         raise TargetError("shift or rotation count must be a known integer in 0..255")
+    return n
+
+
+def shift(location, operation, count):
+    _require_writable(location)
+    n = _shift_count(count)
     if operation == ">>" and location.kind == "reg" and location.text in DATA_PAIRS:
         high = register_half(location.text, "hi")
         low = register_half(location.text, "lo")
@@ -481,14 +486,17 @@ def update_intrinsic(name, operands):
     if name == "out" and len(operands) == 2:
         port, value = operands
         return _port_instruction(False, value, port)
-    if name in _ACCUMULATOR_ROTATES or name == "daa":
+    if name == "daa":
         if operands:
             raise TargetError(f"{name}() takes no operands")
-        if name == "daa":
-            return (Instruction("daa", reads=resources("A") | CARRY_WRITES,
-                                writes=resources("A") | (FLAGS - {"N"}), encoded_size=1),)
+        return (Instruction("daa", reads=resources("A") | CARRY_WRITES,
+                            writes=resources("A") | (FLAGS - {"N"}), encoded_size=1),)
+    if name in _ACCUMULATOR_ROTATES:
+        if len(operands) > 1:
+            raise TargetError(f"{name} expects an optional rotation count")
+        n = _shift_count(operands[0]) if operands else 1
         reads = frozenset(("A", "CF")) if name in ("rla", "rra") else resources("A")
-        return (Instruction(name, reads=reads, writes=resources("A") | CARRY_WRITES, encoded_size=1),)
+        return (Instruction(name, reads=reads, writes=resources("A") | CARRY_WRITES, encoded_size=1),) * n
     if name in _SHIFT_MNEMONICS and len(operands) in (1, 2):
         count = operands[1] if len(operands) == 2 else Operand("imm", "1")
         return shift(operands[0], name, count)
