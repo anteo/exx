@@ -179,7 +179,7 @@ class BitOperationTests(unittest.TestCase):
 
     def test_rejects_unsupported_forms(self):
         for statement in ("A$8 = 1", "A$B = true", "A$2 = 2", "HL$2 = true",
-                          "HL >>= 1", "B <<= -1", "B >>= A", "rlc(B, 256)",
+                          "sra(HL)", "B <<= -1", "B >>= A", "rlc(B, 256)",
                           "B = ~B", "B = -B", "A = !A", "sbc(DE, HL)"):
             with self.subTest(statement=statement), self.assertRaises(ExxError):
                 compile_body("example(a → A, b → B, p → HL) clobbers(A, B, HL, F)", statement)
