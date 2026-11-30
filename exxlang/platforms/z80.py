@@ -358,6 +358,13 @@ def binary(dst: Operand, op: str, src: Operand) -> tuple[Instruction, ...]:
     op = op.removesuffix("=")
     if op in ("<<", ">>"):
         return shift(dst, op, src)
+    if op == "*":
+        factor = _literal(src.text) if src.kind == "imm" else None
+        if factor is None or factor <= 0 or factor & (factor - 1):
+            raise TargetError("multiplication requires a known power-of-two factor")
+        if dst.kind != "reg" or dst.text not in ("A", "HL", "IX", "IY"):
+            raise TargetError("multiplication by a power of two requires A, HL, IX or IY")
+        return binary(dst, "+", dst) * (factor.bit_length() - 1)
     alu = {"+": "add", "-": "sub", "^": "xor", "&": "and", "|": "or"}
     if dst.kind == "reg" and dst.text == "A" and op in alu and _alu_source(src):
         operands = ("a", _text(src)) if op == "+" else (_text(src),)

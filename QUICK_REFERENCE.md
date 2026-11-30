@@ -54,6 +54,7 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
 | Walk a loop | `while (condition) { … }` tests first. `do { … } while (condition)` runs the body first. `repeat(B)` emits DJNZ semantics, including the initial-zero case. `break` exits the innermost loop. A local `name:` can be reached with `goto name`. |
 | Move or update a value | `A = value`, `++row`, `A = row++`, `HL += DE`, `IY += (DE = OFFSET + BASE)`. Nested assignment makes the scratch register explicit. A postfix result needs a separate destination register. |
 | Extend a byte to a word | `HL = u16(A)` clears H and puts A in L. `HL = u16(A) + BC` extends the byte before adding the register pair. |
+| Multiply by a power of two | `A *= 4` or `A = B * 4` uses two `add a,a` instructions. Runtime destinations are A, HL, IX and IY. A constant product such as `3 * 8` is folded. |
 | Update a memory byte | `++*ptr`, `--context->field`. Standalone updates address a writable byte through HL, IX or IY and preserve CF. |
 | Test or change bits | `if (value$3) …`, `value$3 = 1`, `A &= mask`, `A \|= mask`, `A ^= mask`, `A = ~A`. |
 | Shift, rotate or use carry | `B >>= 2`, `sra(D)`, `rl(E)`, `rlc(B)`, `rr(E)`, `rrc(B)`, `adc(HL, DE)`, `sbc(A, E)`. Shift counts are compile-time integers. |

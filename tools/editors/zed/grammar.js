@@ -2,7 +2,7 @@
 // and instruction operands when it translates the source.
 const binaryOperators = [
   ['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='],
-  ['<', '<=', '>', '>='], ['<<', '>>'], ['+', '-'],
+  ['<', '<=', '>', '>='], ['<<', '>>'], ['+', '-'], ['*'],
 ];
 
 const commaSep = rule => optional(seq(rule, repeat(seq(',', rule))));
@@ -89,7 +89,7 @@ module.exports = grammar({
     typed_binding: $ => seq(field('name', $.identifier), field('type', $.binding_type), $._location),
     // Match the type and arrow together to distinguish this from a label followed by a statement.
     binding_type: _ => /:[ \t]*[a-zA-Z_]\w*(?:[ \t]*\.[ \t]*[a-zA-Z_]\w*)*[ \t]*→/,
-    assignment_operator: _ => choice('=', '^=', '+=', '-=', '&=', '|=', '<<=', '>>='),
+    assignment_operator: _ => choice('=', '^=', '+=', '-=', '*=', '&=', '|=', '<<=', '>>='),
 
     _expression: $ => choice($.assignment_expression, $.binary_expression,
       $.unary_expression, $.prefix_update, $.postfix_update,
@@ -101,12 +101,12 @@ module.exports = grammar({
     binary_expression: $ => choice(...binaryOperators.map((operators, index) =>
       prec.left(index + 1, seq($._expression,
         operators.length === 1 ? operators[0] : choice(...operators), $._expression)))),
-    unary_expression: $ => prec(10, seq(choice('!', '~', '+', '-', '*', '&'), $._expression)),
-    prefix_update: $ => prec(10, seq(choice('++', '--'), $._expression)),
-    postfix_update: $ => prec.left(13, seq($._expression, $.postfix_operator)),
+    unary_expression: $ => prec(11, seq(choice('!', '~', '+', '-', '*', '&'), $._expression)),
+    prefix_update: $ => prec(11, seq(choice('++', '--'), $._expression)),
+    postfix_update: $ => prec.left(14, seq($._expression, $.postfix_operator)),
     postfix_operator: _ => token.immediate(/[ \t]*(\+\+|--)/),
-    index_expression: $ => prec(11, seq($._expression, '[', $._expression, ']')),
-    bit_expression: $ => prec(12, seq($._expression, '$', $._atom)),
+    index_expression: $ => prec(12, seq($._expression, '[', $._expression, ']')),
+    bit_expression: $ => prec(13, seq($._expression, '$', $._atom)),
     access: $ => seq(choice($.identifier, $.qualified_name), '->',
       field('member', $.identifier), repeat(seq('.', field('member', $.identifier)))),
     call: $ => prec(1, seq(field('function', choice($.identifier, $.qualified_name)),

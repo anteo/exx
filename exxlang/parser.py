@@ -11,7 +11,7 @@ from .syntax import (
 from .tokenizer import Token, tokenize
 
 
-_ASSIGN = frozenset({"=", "^=", "+=", "-=", "&=", "|=", "<<=", ">>="})
+_ASSIGN = frozenset({"=", "^=", "+=", "-=", "*=", "&=", "|=", "<<=", ">>="})
 _UPDATE = frozenset({"++", "--"})
 _PRECEDENCE = {
     "||": 1,
@@ -21,6 +21,7 @@ _PRECEDENCE = {
     "<": 7, "<=": 7, ">": 7, ">=": 7,
     "<<": 8, ">>": 8,
     "+": 9, "-": 9,
+    "*": 10,
 }
 
 

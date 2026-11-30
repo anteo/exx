@@ -1536,6 +1536,28 @@ HL <<= 1
     add hl, hl
 ```
 
+### Multiplication by a power of two
+
+`*=` multiplies a register in place. To assign a product, use
+`A = value * 4` or `A = 4 * value`. A runtime product requires a factor
+known to EXX as a positive power of two and a destination of A, HL, IX or IY.
+The result wraps to the destination width. EXX emits one self-add for each
+doubling. Flags follow the last ADD. A factor of one emits no additions
+and preserves flags.
+
+```text
+A *= 4
+```
+
+```asm
+    add a, a
+    add a, a
+```
+
+Products of two constant operands are evaluated as constant expressions.
+Binary `*` binds tighter than addition and subtraction. Unary `*ptr`
+still dereferences the pointer.
+
 ### Circular rotations
 
 `rlc` rotates left and `rrc` rotates right. The outgoing bit wraps around to the

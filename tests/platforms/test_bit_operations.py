@@ -65,6 +65,41 @@ class BitOperationTests(unittest.TestCase):
         with self.assertRaisesRegex(ExxError, "CF unavailable"):
             compile_body("A example(x → A) clobbers(F)", "adc(x, 1); return x")
 
+    def test_power_of_two_multiplication(self):
+        byte = compile_body("A example(x → A) clobbers(F)", "x *= 4; return x")
+        self.assertEqual([(ins.mnemonic, ins.operands, ins.encoded_size) for ins in byte], [
+            ("add", ("a", "a"), 1), ("add", ("a", "a"), 1), ("ret", (), 1),
+        ])
+        self.assertEqual(byte[1].writes, FLAGS | {"A"})
+
+        for product in ("x * (1 << 2)", "4 * x"):
+            with self.subTest(product=product):
+                code = compile_body("A example(x → B) clobbers(F)", f"A = {product}")
+                self.assertEqual([(ins.mnemonic, ins.operands) for ins in code], [
+                    ("ld", ("a", "b")), ("add", ("a", "a")), ("add", ("a", "a")), ("ret", ()),
+                ])
+
+        word = compile_body("HL example(x → A) clobbers(DE, CF, HF, N)",
+                            "HL = (DE = u16(x)) * 4; HL += DE")
+        self.assertEqual([ins.operands for ins in word if ins.mnemonic == "add"], [
+            ("hl", "hl"), ("hl", "hl"), ("hl", "de"),
+        ])
+        identity = compile_body("A example(x → A)", "x *= 1; return x")
+        self.assertEqual([ins.mnemonic for ins in identity], ["ret"])
+
+    def test_multiplication_constants_and_invalid_runtime_factors(self):
+        folded = compile_body("A example()", "return 1 + 3 * 5")
+        self.assertEqual((folded[0].mnemonic, folded[0].operands), ("ld", ("a", "16")))
+        indirect = compile_body("A example(ptr → HL) clobbers(F)", "A = *ptr * 2")
+        self.assertEqual([(ins.mnemonic, ins.operands) for ins in indirect], [
+            ("ld", ("a", "(hl)")), ("add", ("a", "a")), ("ret", ()),
+        ])
+        for factor in ("0", "-4", "3", "B"):
+            with self.subTest(factor=factor), self.assertRaisesRegex(ExxError, "known power-of-two factor"):
+                compile_body("A example(x → A, y → B) clobbers(F)", f"x *= {factor}")
+        with self.assertRaisesRegex(ExxError, "requires A, HL, IX or IY"):
+            compile_body("B example(x → B) clobbers(F)", "x *= 2")
+
     def test_single_byte_accumulator_rotations_keep_status_flags(self):
         for mnemonic in ("rlca", "rrca", "rla", "rra"):
             with self.subTest(mnemonic=mnemonic):

@@ -14,7 +14,7 @@ from .registry import platforms
 from .syntax import Stmt
 
 
-_BINARY = {"+": operator.add, "-": operator.sub, "^": operator.xor,
+_BINARY = {"+": operator.add, "-": operator.sub, "*": operator.mul, "^": operator.xor,
            "&": operator.and_, "|": operator.or_, "<<": operator.lshift, ">>": operator.rshift}
 
 
@@ -781,6 +781,8 @@ class Lowering:
             if left.kind == right.kind == "imm":
                 code = self.cpu.move(dst, self.operand(rhs, dst.width))
             else:
+                if rhs.value == "*" and left.kind == "imm":
+                    left, right = right, left
                 prefix = ()
                 if left != dst:
                     if dst.kind != "reg":
