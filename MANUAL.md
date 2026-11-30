@@ -1085,6 +1085,29 @@ set_mode:
     ret
 ```
 
+### Bytes of a word field
+
+Append `.lo` or `.hi` to a field declared as `u16` to access one byte.
+`.lo` uses the field offset and `.hi` adds one. This works with embedded
+fields and with fields of a structure passed by value on the stack, where
+the existing read-only rule applies. A structure can also define fields
+named `lo` or `hi`.
+
+```text
+field VID_CTX.draw: VID_SURFACE
+field VID_SURFACE.mode: u16
+
+A read_mode(context: VID_CTX → IY) {
+    return context->draw.mode.lo
+}
+```
+
+```asm
+read_mode:
+    ld a, (iy + VID_CTX.draw + VID_SURFACE.mode)
+    ret
+```
+
 ### External data addresses
 
 Declare an assembly data symbol with `extern data` and take its address with `&`. The `z80asm`

@@ -79,6 +79,30 @@ class MemoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ExxError, "select a member"):
             instructions("field ROOT.sub: ENTRY\nA f(ctx: ROOT → IY) { return ctx->sub }")
 
+    def test_word_field_halves_use_single_byte_loads_and_stores(self):
+        source = ("field ROOT.sub: ENTRY\nfield ENTRY.mode: u16\n"
+                  "(A, B) f(ctx: ROOT → IX, value → C) {"
+                  " A = ctx->sub.mode.lo; B = ctx->sub.mode.hi; ctx->sub.mode.hi = value }")
+        proc, = compile_source(source)
+        for target, separator in (("asm", "."), ("z80asm", "_")):
+            with self.subTest(target=target):
+                offset = f"ROOT{separator}sub + ENTRY{separator}mode"
+                output = emit([proc], target)
+                self.assertIn(f"    ld a, (ix + {offset})\n", output)
+                self.assertIn(f"    ld b, (ix + 1 + {offset})\n", output)
+                self.assertIn(f"    ld (ix + 1 + {offset}), c\n", output)
+
+    def test_word_field_halves_follow_stack_and_field_types(self):
+        layout = "struct ENTRY { lo: u16, hi: u8 }\n"
+        code = instructions(layout + "A f(value: ENTRY) frame(IY) clobbers(CF, HF, N) { return value.lo.hi }")
+        self.assertIn(("ld", ("a", "(iy + 5)")), code)
+        code = instructions(layout + "A f(ptr: ENTRY → IX) { return ptr->hi }")
+        self.assertEqual(code, [("ld", ("a", "(ix + 2)")), ("ret", ())])
+        with self.assertRaisesRegex(ExxError, "read-only"):
+            instructions(layout + "f(value: ENTRY) frame(IX) clobbers(CF, HF, N) { value.lo.hi = 0 }")
+        with self.assertRaisesRegex(ExxError, "requires a nested layout"):
+            instructions(layout + "A f(ptr: ENTRY → IX) { return ptr->hi.lo }")
+
     def test_zero_extend_byte_into_register_pair(self):
         code = instructions("(HL, CF) f(byte → A, carry → CF) { return (u16(byte), carry) }")
         self.assertEqual(code, [("ld", ("l", "a")), ("ld", ("h", "0")), ("ret", ())])

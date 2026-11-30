@@ -79,6 +79,8 @@ Check the listing when opcode choice, flags, size or timing matter.
 - `A = *ptr` loads an indirect byte. `B = ptr[3]` needs IX or IY.
   For a typed register pointer, use `context->field` or `context->outer.inner`.
   A word field loads into BC, DE or HL as two byte operations.
+  Use `.lo` or `.hi` on a `u16` field for byte access, as in
+  `A = context->draw.mode.lo`. This also works on read-only stack structure fields.
 - `BC = *ptr` or `DE = *ptr` with `ptr` in HL reads a little-endian word
   and preserves HL and all flags.
 - `value: u8` is an incoming packed stack argument. Use `value: u8 → stack[8]`

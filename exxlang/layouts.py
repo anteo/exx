@@ -109,6 +109,9 @@ class LayoutTable:
             offsets.append(self.offsets.get(field, field))
             if index == len(path) - 1:
                 return type_name or "u8", offsets
+            if type_name == "u16" and index == len(path) - 2 and path[-1] in ("lo", "hi"):
+                offsets.append(1 if path[-1] == "hi" else 0)
+                return "u8", offsets
             if type_name is None or type_name in SCALAR_WIDTHS:
                 raise ExxError(line, f"{field} requires a nested layout declaration")
             layout = type_name
