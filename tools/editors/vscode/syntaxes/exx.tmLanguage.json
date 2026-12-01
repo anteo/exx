@@ -28,6 +28,7 @@
         { "name": "keyword.other.exx", "match": "\\b(?:extern|type|data|field|clobbers|keep|asm|via)\\b" },
         { "name": "keyword.other.exx", "match": "\\b(?:origin\\b|(?:layout|struct|const)(?=[ \\t]+[a-zA-Z_]|[ \\t]*\\{)|frame(?=[ \\t]*\\()|stack(?=[ \\t]*[\\[(]))" },
         { "name": "storage.type.exx", "match": "\\b(?:u8|u16)\\b" },
+        { "name": "storage.type.exx", "match": "\\bbits(?=[ \\t]*\\[)" },
         { "name": "constant.language.boolean.exx", "match": "\\b(?:true|false)\\b" },
         { "include": "#abi-locations" },
         {

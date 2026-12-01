@@ -2,6 +2,7 @@
 
 from .diagnostics import ExxError, declaration_conflict
 from .ir import StructDefinition, StructMember
+from .syntax import BitRange
 
 
 SCALAR_WIDTHS = {"u8": 8, "u16": 16}
@@ -30,7 +31,13 @@ class LayoutTable:
                                                *self._layout_sites[layout.name])
                 self._layout_sites.setdefault(layout.name, (layout.line, source))
             for member in program.fields:
-                self._declare_external(member.name.rpartition(".")[0], member.line, source)
+                layout = member.name.rpartition(".")[0]
+                self._declare_external(layout, member.line, source)
+                if isinstance(member.type_name, BitRange):
+                    high, low = member.type_name.high, member.type_name.low
+                    if not 0 <= low <= high < self.sizes[layout] * 8:
+                        raise ExxError(member.line, f"bit range [{high}:{low}] is outside layout {layout} "
+                                                    "or has the endpoints reversed")
                 previous = self.field_types.setdefault(member.name, member.type_name)
                 if previous != member.type_name:
                     raise declaration_conflict(member.line, f"conflicting field type for {member.name}",
@@ -109,6 +116,11 @@ class LayoutTable:
             type_name = self.field_types.get(field)
             if type_name is None and layout in self.structs:
                 raise ExxError(line, f"unknown field {field}")
+            if isinstance(type_name, BitRange):
+                if index != len(path) - 1:
+                    raise ExxError(line, f"bit field {field} has no members")
+                # Bit zero is in the last byte of this layout.
+                return type_name, [*offsets, self.sizes[layout] - 1]
             offsets.append(self.offsets.get(field, field))
             if index == len(path) - 1:
                 return type_name or "u8", offsets
@@ -124,7 +136,9 @@ class LayoutTable:
         for split in range(len(parts) - 1, 0, -1):
             layout = ".".join(parts[:split])
             if layout in self.structs:
-                _, offsets = self.member_path(layout, parts[split:], line)
+                type_name, offsets = self.member_path(layout, parts[split:], line)
+                if isinstance(type_name, BitRange):
+                    raise ExxError(line, "a bit field has no byte offset")
                 return offset_expression(offsets)
 
 

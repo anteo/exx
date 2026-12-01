@@ -25,6 +25,15 @@ class Operand:
 
 
 @dataclass(frozen=True)
+class BitField:
+    register: str
+    # Byte displacement of the end of the layout, where bit zero lives.
+    offsets: tuple[str | int, ...]
+    high: int
+    low: int
+
+
+@dataclass(frozen=True)
 class StaticData:
     name: str
     width: int

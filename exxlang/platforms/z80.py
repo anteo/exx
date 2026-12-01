@@ -420,6 +420,81 @@ def bit_store(location, index, value):
     return (bit_instruction("set" if value.text == "1" else "res", location, index),)
 
 
+def read_bit_field(destinations, field, new_label):
+    """Zero-extend a packed field into the explicitly selected registers."""
+    registers = []
+    for dst in destinations:
+        if dst.kind == "reg" and dst.text in DATA_PAIRS:
+            registers.extend(register(name) for name in dst.text)
+        elif dst.kind == "reg" and dst.text in BYTE_REGISTERS:
+            registers.append(dst)
+        else:
+            raise TargetError("bit field reads require byte registers or BC, DE or HL")
+    if len(set(registers)) != len(registers):
+        raise TargetError("overlapping destination registers in bit field read")
+    width = field.high - field.low + 1
+    if width > 8 * len(registers):
+        raise TargetError(f"{width}-bit field does not fit in the destination registers")
+
+    code = []
+    for index, dst in enumerate(reversed(registers)):
+        count = min(8, width - index * 8)
+        if count <= 0:
+            code.extend(move(dst, Operand("imm", "0")))
+        else:
+            code.extend(_read_bit_field_byte(dst, field, field.low + index * 8, count, new_label))
+    return tuple(code)
+
+
+def _read_bit_field_byte(dst, field, start, width, new_label):
+    def immediate(value):
+        return Operand("imm", str(value))
+
+    byte, skip = divmod(start, 8)
+    lower = min(width, 8 - skip)
+    upper = width - lower
+    # Load the larger fragment directly. Transfer the remaining bits
+    # individually so a second source byte never needs a scratch register.
+    use_upper = upper > lower
+    displacement = byte + int(use_upper)
+    address = field_operand(field.register, (*field.offsets, -displacement))
+    code = list(move(dst, address))
+    right = 0 if use_upper else skip
+    left = lower if use_upper else 0
+    boundary = width if use_upper else lower
+    if left:
+        if dst.text == "A":
+            code.extend(binary(dst, "+", dst) * left)
+        else:
+            code.extend(shift(dst, "<<", immediate(left)))
+    elif right:
+        if dst.text == "A" and right > 2:
+            rotate = "rrca" if right <= 4 else "rlca"
+            code.extend(update_intrinsic(rotate, (immediate(min(right, 8 - right)),)))
+            right = 0  # Rotations leave bits above the requested fragment.
+        else:
+            code.extend(shift(dst, ">>", immediate(right)))
+
+    if boundary < 8 - right:
+        if dst.text == "A":
+            code.extend(binary(dst, "&", immediate((1 << boundary) - 1)))
+        else:
+            code.extend(bit_instruction("res", dst, immediate(bit))
+                        for bit in range(boundary, 8 - right))
+
+    if upper:
+        other_byte = byte if use_upper else byte + 1
+        other = field_operand(field.register, (*field.offsets, -other_byte))
+        first = skip if use_upper else 0
+        offset = 0 if use_upper else lower
+        for index in range(lower if use_upper else upper):
+            done = new_label()
+            code.extend(bit_branch(other, immediate(first + index), done, False))
+            code.append(bit_instruction("set", dst, immediate(offset + index)))
+            code.append(Instruction("label", (done,)))
+    return code
+
+
 def _complement_carry():
     return Instruction("ccf", reads=frozenset(("CF",)), writes=CARRY_WRITES, encoded_size=1)
 
@@ -787,6 +862,7 @@ class Z80:
     step_location = staticmethod(step_location)
     bit_branch = staticmethod(bit_branch)
     bit_store = staticmethod(bit_store)
+    read_bit_field = staticmethod(read_bit_field)
     unary = staticmethod(unary)
     update_names = (_SHIFT_MNEMONICS | _ACCUMULATOR_ROTATES | {"adc", "sbc", "daa", "out"}
                     | _TRANSFER_NAMES | _BLOCK_OPS.keys())

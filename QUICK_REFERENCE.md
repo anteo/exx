@@ -107,6 +107,9 @@ Check the listing when opcode choice, flags, size or timing matter.
   Native structs can contain other sized layouts. For a layout supplied by
   ASM, use `layout CELL: 2` and `field CELL.ch: u8`, or a grouped declaration
   such as `layout CELL: 2 { ch: u8, attr: u8 }`.
+- A sized `layout` can also declare `ink: bits[2:0]`. Bit zero is the
+  least significant bit of the last byte. Read the field into an explicit
+  register or a high-to-low tuple such as `(E, B, C) = csd->c_size`.
 - `data mode: u8 = 0` allocates data. `extern data buffer` declares its address.
   With `extern data mode: u8`, `mode` reads the value and `&mode` gives its address.
 - `const MASK = 0x80` and `const { MASK = 0x80, BIT = 7 }` emit constant

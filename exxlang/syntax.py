@@ -81,9 +81,15 @@ class Proc:
 
 
 @dataclass(frozen=True)
+class BitRange:
+    high: int
+    low: int
+
+
+@dataclass(frozen=True)
 class Field:
     name: str
-    type_name: str
+    type_name: str | BitRange
     line: int
 
 

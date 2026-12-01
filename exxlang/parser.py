@@ -5,7 +5,7 @@ import re
 
 from .diagnostics import ExxError
 from .syntax import (
-    AbiUse, AsmBlock, Constant, DataSymbol, Expr, Field, Layout, MacroCall, Origin, Param, Proc, Program,
+    AbiUse, AsmBlock, BitRange, Constant, DataSymbol, Expr, Field, Layout, MacroCall, Origin, Param, Proc, Program,
     RegisterBinding, StackAllocation, Stmt, Struct,
 )
 from .tokenizer import Token, tokenize
@@ -171,19 +171,28 @@ class _Parser:
                 raise ExxError(self.token.line, f"expected a declaration separator, found {self._found()}")
             self._skip_separators()
 
-    def _members(self):
+    def _members(self, *, allow_bits=False):
         members = []
 
         def member():
             name = self._expect_name()
             self._expect(":")
-            members.append(Field(name.value, self._qualified_name(), name.line))
+            type_name = self._qualified_name()
+            if type_name == "bits" and self._accept("["):
+                if not allow_bits:
+                    raise ExxError(name.line, "bit fields belong inside a sized layout")
+                high = self._integer()
+                self._expect(":")
+                type_name = BitRange(high, self._integer())
+                self._expect("]")
+            members.append(Field(name.value, type_name, name.line))
 
         self._declaration_entries(member)
         return tuple(members)
 
-    def _grouped_fields(self, name, fields):
-        fields.extend(replace(member, name=f"{name}.{member.name}") for member in self._members())
+    def _grouped_fields(self, name, fields, *, allow_bits=False):
+        fields.extend(replace(member, name=f"{name}.{member.name}")
+                      for member in self._members(allow_bits=allow_bits))
 
     def _field_entry(self, fields):
         line = self.token.line
@@ -202,7 +211,7 @@ class _Parser:
         self._expect(":")
         layouts.append(Layout(name, self._integer(), line))
         if self._accept_after_newlines("{"):
-            self._grouped_fields(name, fields)
+            self._grouped_fields(name, fields, allow_bits=True)
 
     def _constant(self):
         name = self._expect_name()

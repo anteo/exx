@@ -3,6 +3,7 @@
 [ (number) (assembly_number) ] @number
 (boolean) @boolean
 (builtin_type) @type.builtin
+"bits" @type.builtin
 [ (type_name) (binding_type) ] @type
 
 [ "if" "else" "do" "while" "repeat" "break" "goto" "return" "keep"
@@ -20,6 +21,7 @@
 (call function: (_) @function)
 (parameter name: (identifier) @variable.parameter)
 (member_declaration name: (identifier) @property)
+(bit_field_declaration name: (identifier) @property)
 (field_argument name: (identifier) @property)
 (constant_entry name: (identifier) @constant)
 (access member: (identifier) @property)

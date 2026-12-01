@@ -8,10 +8,10 @@ from .abi import AbiImports
 from .diagnostics import ExxError, declaration_conflict
 from .flow import Flow
 from .parser import parse
-from .ir import Directive, Instruction, Operand, RegisterAlias, StaticData, TargetError
+from .ir import BitField, Directive, Instruction, Operand, RegisterAlias, StaticData, TargetError
 from .layouts import LayoutTable, SCALAR_WIDTHS as _SCALAR_WIDTHS
 from .registry import platforms
-from .syntax import Stmt
+from .syntax import BitRange, Stmt
 
 
 _BINARY = {"+": operator.add, "-": operator.sub, "*": operator.mul, "^": operator.xor,
@@ -508,6 +508,8 @@ class Lowering:
 
     def member_operand(self, reg, layout, path, line, *, prefix=()):
         type_name, offsets = self.declarations.layouts.member_path(layout, path, line)
+        if isinstance(type_name, BitRange):
+            return BitField(reg, (*prefix, *offsets), type_name.high, type_name.low)
         if type_name not in _SCALAR_WIDTHS:
             raise ExxError(line, f"{'.'.join((layout, *path))} is a nested layout; select a member")
         return self.cpu.field_operand(reg, (*prefix, *offsets), _SCALAR_WIDTHS[type_name])
@@ -527,7 +529,7 @@ class Lowering:
         else:
             address = self.cpu.indirect_operand(self.cpu.register(frame), Operand("imm", str(displacement)))
             operand = replace(address, width=width)
-        return replace(operand, read_only=True)
+        return operand if isinstance(operand, BitField) else replace(operand, read_only=True)
 
     def alias_operand(self, name, line):
         base, _, member = name.partition(".")
@@ -544,7 +546,13 @@ class Lowering:
             raise ExxError(line, f"{name}: {register} has no addressable .lo or .hi register")
         return replace(byte, alias=alias)
 
-    def operand(self, expr, width=0, *, read_alias=True):
+    def operand(self, expr, width=0, *, read_alias=True, allow_bit_field=False):
+        operand = self.resolve_operand(expr, width, read_alias=read_alias)
+        if isinstance(operand, BitField) and not allow_bit_field:
+            raise ExxError(expr.line, "read a bit field with an explicit register assignment")
+        return operand
+
+    def resolve_operand(self, expr, width=0, *, read_alias=True):
         if expr.kind == "name":
             name, *path = expr.value.split(".")
             if name in self.stack_args:
@@ -828,7 +836,21 @@ class Lowering:
         if rhs.kind == "call" and stmt.op == "=":
             self.call(rhs, elements(stmt.target))
             return
-        dst = self.operand(stmt.target, read_alias=stmt.op != "=")
+        # A typed member can describe an unaligned field spanning several bytes.
+        source = None
+        if stmt.op == "=" and (rhs.kind == "field" or
+                               (rhs.kind == "name" and rhs.value.split(".")[0] in self.stack_args)):
+            source = self.operand(rhs, allow_bit_field=True)
+        if isinstance(source, BitField):
+            destinations = tuple(self.operand(target, read_alias=False) for target in elements(stmt.target))
+            load = getattr(self.cpu, "read_bit_field", None)
+            if load is None:
+                raise ExxError(stmt.line, f"the {self.cpu.name} platform does not support bit field reads")
+            self.target_code(load(destinations, source, self.label), stmt.line, outputs=destinations)
+            return
+        dst = self.operand(stmt.target, read_alias=stmt.op != "=", allow_bit_field=True)
+        if isinstance(dst, BitField):
+            raise ExxError(stmt.line, "bit fields are read-only")
         if dst.kind not in ("reg", "mem", "flag"):
             raise ExxError(stmt.line, "assignment requires a writable location")
         address_reads = self.cpu.operand_reads(dst) if dst.kind == "mem" else frozenset()
@@ -865,7 +887,8 @@ class Lowering:
                         raise ExxError(stmt.line, f"loading {dst.text} overwrites the right operand")
                 code = prefix + self.cpu.binary(dst, rhs.value, right)
         else:
-            code = self.cpu.move(dst, self.value_operand(rhs, dst.width, preserve=address_reads))
+            code = self.cpu.move(dst, source if source is not None else
+                                 self.value_operand(rhs, dst.width, preserve=address_reads))
         if not code and dst.alias is not None:
             self.bind_alias(dst.alias, self.cpu.resources(dst.text), stmt.line)
         self.target_code(code, stmt.line, outputs=(dst,))

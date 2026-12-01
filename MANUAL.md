@@ -1148,6 +1148,40 @@ install:
     ret
 ```
 
+### Packed bit fields
+
+A sized `layout` can contain byte fields and read-only bit fields. The
+inclusive interval `bits[high:low]` uses the least significant bit of the
+last byte as bit zero. Bit ranges may overlap each other or a byte field.
+The byte field's offset still comes from its assembler symbol.
+
+```exx
+layout CELL: 2 {
+    ch: u8
+    attr: u8
+    ink: bits[2:0]
+}
+
+A read_ink(cell: CELL → IX) clobbers(F) {
+    A = cell->ink
+}
+```
+
+```asm
+read_ink:
+    ld a, (ix + 1)
+    and 7
+    ret
+```
+
+Assign a field to a Z80 byte register, BC, DE, HL, or a tuple of distinct
+destinations ordered from most to least significant, such as
+`(E, B, C) = csd->c_size`. The output is zero-extended to the chosen
+width. The extractor reads through the pointer and uses only the chosen
+data registers. Shifts, masks, and bit tests can change flags, which are
+checked by the usual register contract. For a comparison, use an explicit
+assignment such as `if ((A = cell->ink) == 3)`.
+
 ### Embedded structure fields
 
 Declare an embedded field with its layout name and select its members with

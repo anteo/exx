@@ -19,7 +19,7 @@ private enum SourceHighlight {
     private static let tokens = try! NSRegularExpression(pattern: #"""
     (//[^\r\n]*|/\*[\s\S]*?(?:\*/|\z))
     | ("(?:\\.|[^"\\\r\n])*"|(?<![\w'])'(?:\\.|[^'\\\r\n])*')
-    | (\b(?:extern|type|data|field|layout|struct|const|origin|frame|stack|asm|clobbers|keep|if|else|do|while|repeat|break|goto|return|true|false|u8|u16|via)\b|\buse(?=[ \t]*["{]))
+    | (\b(?:extern|type|data|field|layout|struct|const|origin|frame|stack|asm|clobbers|keep|if|else|do|while|repeat|break|goto|return|true|false|u8|u16|via)\b|\buse(?=[ \t]*["{])|\bbits(?=[ \t]*\[))
     | (\b(?:(?i:AF|BC|DE|HL)'(?![\w'])|(?:AF|BC|DE|HL|IX|IY|SP|CF|Z|PV|HF|N|S|[A-FHL])\b(?!')))
     | (\b(?:0[xX][0-9A-Fa-f]+|0[bB][01]+|[0-9]+)\b)
     | (→|←|->|\+\+|--|\*=?|[?])
