@@ -135,7 +135,8 @@ def validate_group(cpu, names, line, allow_group=False):
 
 def abi_key(cpu, proc):
     inputs = tuple((p.register, p.type_name, p.stack_offset) for p in proc.params)
-    return inputs, proc.outputs, proc.optional_outputs, parts(cpu, proc.clobbers) - parts(cpu, proc.outputs)
+    clobbers = parts(cpu, proc.clobbers) - parts(cpu, proc.outputs)
+    return inputs, proc.outputs, proc.optional_outputs, clobbers, proc.via
 
 
 @dataclass
@@ -794,13 +795,16 @@ class Lowering:
             raise ExxError(expr.line, f"tail call to {name} has incompatible results")
         if address is not None:
             self.read_alias(address, expr.line)
-        elif callee.body is None:
+        elif callee.body is None and callee.via is None:
             self.externals.add(callee.name)
-        jump = tail and not cleanup and not any(save.area_size for save in self.kept_words)
+        jump = tail and callee.via is None and not cleanup and not any(save.area_size for save in self.kept_words)
         if jump:
             self.restore_kept(0, expr.line, ready)
         outputs = parts(self.cpu, callee.outputs)
-        if address is not None and jump:
+        if callee.via is not None:
+            macro = callee.via
+            instruction = Instruction("macro_call", (macro.name, *macro.operands), reads=ready, writes=outputs)
+        elif address is not None and jump:
             instruction = self.cpu.indirect_tail(address.text, ready, outputs)
         else:
             if address is not None:

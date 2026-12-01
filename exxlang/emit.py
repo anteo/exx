@@ -43,8 +43,9 @@ class Assembler:
         return f"{name} EQU {value}"
 
     def local_labels(self, procedure):
-        # An assembler block can change the anchor for local labels.
-        if not self.local_label_prefix or any(ins.mnemonic == "asm" for ins in procedure.instructions):
+        # Assembler blocks and macros can change the anchor for local labels.
+        if not self.local_label_prefix or any(
+                ins.mnemonic in ("asm", "macro_call") for ins in procedure.instructions):
             return {}
         owner = f"exx__{procedure.name}_"
         return {
@@ -109,6 +110,10 @@ class Assembler:
                 emit_comments(ins.source_offset, padding)
                 if ins.mnemonic == "asm":
                     lines.extend(_asm_lines(ins.operands[0]))
+                    continue
+                if ins.mnemonic == "macro_call":
+                    macro, *args = ins.operands
+                    lines.append(f"{padding}{macro}" + (f" {', '.join(args)}" if args else ""))
                     continue
                 operands = ins.operands
                 if local_labels:

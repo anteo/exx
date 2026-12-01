@@ -658,6 +658,51 @@ exx__indirect_apply_and_step_ix:
 должны сохранить адрес до перехода. После перехода целевая процедура
 может использовать регистр адреса для результата или менять его по ABI.
 
+### Вызовы через макросы ассемблера
+
+Запись `via MACRO` после регистрового контракта `extern` выводит
+`MACRO имя_процедуры` на месте вызова. В форме `via MACRO(операнд, ...)`
+перечисленные операнды заменяют имя процедуры. Операндом может быть символ
+ассемблера или целочисленный литерал. Явный пустой список вызывает макрос
+без операндов.
+
+```exx
+extern (CF, A, E) rst8_rtc_read(index → D)
+    clobbers(BC, F, AF', BC', DE', HL') via ROM_FAR_CALL
+extern (CF, A, E) rtc_read(index → D)
+    clobbers(BC, F, AF', BC', DE', HL') via RST8_CALL(RST8_RTC_READ)
+
+A read_contacts() clobbers(BC, DE, F, AF', BC', DE', HL') {
+    (CF, A, E) = rst8_rtc_read((D = ZX_GLUK_STATUS))
+    return E
+}
+
+(CF, A, E) shell_read_status() clobbers(BC, D, F, AF', BC', DE', HL') {
+    return rtc_read((D = ZX_GLUK_STATUS))
+}
+```
+
+```asm
+read_contacts:
+    ld d, ZX_GLUK_STATUS
+    ROM_FAR_CALL rst8_rtc_read
+    ld a, e
+    ret
+
+shell_read_status:
+    ld d, ZX_GLUK_STATUS
+    RST8_CALL RST8_RTC_READ
+    ret
+```
+
+Объявление `extern` с `via` можно вынести в общий ABI-файл. EXX проверяет
+аргументы, результаты и `clobbers` так же, как при обычном вызове.
+Макрос и его операнды разрешает ассемблер. Раскрытие макроса должно
+соблюдать объявленный ABI и возвращаться к следующей инструкции.
+Для `return callee(...)` EXX выводит вызов макроса и код возврата из
+процедуры. Переходы через макрос используют длинную форму, поскольку
+размер раскрытия неизвестен.
+
 ### Условные вызовы
 
 Если в ветке только вызов процедуры, EXX может сгенерировать условный

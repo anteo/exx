@@ -5,7 +5,7 @@ import re
 
 from .diagnostics import ExxError
 from .syntax import (
-    AbiUse, AsmBlock, Constant, DataSymbol, Expr, Field, Layout, Origin, Param, Proc, Program,
+    AbiUse, AsmBlock, Constant, DataSymbol, Expr, Field, Layout, MacroCall, Origin, Param, Proc, Program,
     RegisterBinding, StackAllocation, Stmt, Struct,
 )
 from .tokenizer import Token, tokenize
@@ -113,7 +113,7 @@ class _Parser:
             if self.token.value == "data" and following.kind == "name":
                 data.append(self._data(is_extern))
             elif not is_extern and self._accept("type"):
-                procedure_types.append(self._procedure(True, line))
+                procedure_types.append(self._procedure(True, line, is_type=True))
             elif not is_extern and self.token.value == "field" and (following.kind == "name" or following.value == "{"):
                 self._advance()
                 self._declaration_group(lambda: self._field_entry(fields))
@@ -244,7 +244,7 @@ class _Parser:
         self._expect("}")
         return AsmBlock(body.value, start.line, body.offset, inputs, outputs, clobbers)
 
-    def _procedure(self, is_extern: bool, line: int) -> Proc:
+    def _procedure(self, is_extern: bool, line: int, *, is_type: bool = False) -> Proc:
         start = self.token.offset
         outputs = []
         optional_outputs = set()
@@ -286,6 +286,13 @@ class _Parser:
             frame = self._expect_name().value
             self._expect(")")
         clobbers = self._names() if self._accept_after_newlines("clobbers") else ()
+        via = None
+        if self._accept_after_newlines("via"):
+            if not is_extern or is_type:
+                raise ExxError(line, "via belongs on an extern procedure declaration")
+            macro = self._expect_name().value
+            operands = self._list_tail(self._macro_operand) if self._accept("(") else (name,)
+            via = MacroCall(macro, operands)
         if is_extern:
             self._expect_statement_end()
             body = None
@@ -295,7 +302,12 @@ class _Parser:
         end = self.tokens[self.index - 1]
         return Proc(name, tuple(params), tuple(outputs), clobbers, body, line,
                     end_line=end.line, start=start, end=end.offset, frame=frame,
-                    optional_outputs=frozenset(optional_outputs))
+                    optional_outputs=frozenset(optional_outputs), via=via)
+
+    def _macro_operand(self) -> str:
+        if self.token.kind == "int":
+            return self._advance().value
+        return self._qualified_name()
 
     def _parameter(self) -> Param:
         name = self._expect_name()
@@ -559,7 +571,7 @@ class _Parser:
             self.index = start
         return self._expression()
 
-    def _list_tail(self, item=None) -> tuple[Expr, ...]:
+    def _list_tail(self, item=None):
         item = item or self._expression
         items = []
         while not self._accept(")"):

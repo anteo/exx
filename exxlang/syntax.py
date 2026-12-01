@@ -59,6 +59,12 @@ class Param:
 
 
 @dataclass(frozen=True)
+class MacroCall:
+    name: str
+    operands: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Proc:
     name: str
     params: tuple[Param, ...]
@@ -71,6 +77,7 @@ class Proc:
     end: int = 0
     frame: str | None = None
     optional_outputs: frozenset[str] = frozenset()
+    via: MacroCall | None = None
 
 
 @dataclass(frozen=True)

@@ -35,6 +35,9 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
   the pair alias, and `keep` restores the original aliases.
 - EXX checks call locations and clobbers. Prepare inputs explicitly, either
   before the call or with `(register = expression)` in the argument list.
+- Append `via MACRO` to an `extern` to emit `MACRO procedure_name` at a
+  checked call site. `via MACRO(SYMBOL, 8)` supplies explicit assembler
+  operands. `return callee(...)` calls the macro and then returns.
 - Declare a callback ABI with `type A FILTER(value → A) clobbers(F)`.
   A parameter or alias `handler: FILTER → BC` is callable as `handler(value)`.
   Load the address before calling a local alias. Use `return handler(value)`

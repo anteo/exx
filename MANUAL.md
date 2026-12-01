@@ -653,6 +653,50 @@ results and clobbers apply. EXX also keeps the address live through argument
 preparation and tail-call register restoration. The target can use the
 address register as a result or clobber once control has transferred.
 
+### Calls through assembler macros
+
+Add `via MACRO` after the register contract of an `extern`. EXX emits
+`MACRO procedure_name` at each call site. With `via MACRO(operand, ...)`,
+the operands replace the procedure name. Operands are assembler symbols
+or integer literals. An explicit empty list emits a macro with no operands.
+
+```exx
+extern (CF, A, E) rst8_rtc_read(index → D)
+    clobbers(BC, F, AF', BC', DE', HL') via ROM_FAR_CALL
+extern (CF, A, E) rtc_read(index → D)
+    clobbers(BC, F, AF', BC', DE', HL') via RST8_CALL(RST8_RTC_READ)
+
+A read_contacts() clobbers(BC, DE, F, AF', BC', DE', HL') {
+    (CF, A, E) = rst8_rtc_read((D = ZX_GLUK_STATUS))
+    return E
+}
+
+(CF, A, E) shell_read_status() clobbers(BC, D, F, AF', BC', DE', HL') {
+    return rtc_read((D = ZX_GLUK_STATUS))
+}
+```
+
+```asm
+read_contacts:
+    ld d, ZX_GLUK_STATUS
+    ROM_FAR_CALL rst8_rtc_read
+    ld a, e
+    ret
+
+shell_read_status:
+    ld d, ZX_GLUK_STATUS
+    RST8_CALL RST8_RTC_READ
+    ret
+```
+
+An `extern` with `via` can live in a shared ABI file. EXX checks the
+arguments, results and clobbers as for a regular call. The assembler
+resolves the macro and its operands. The expansion must obey the
+declared ABI and return to the following instruction. In
+`return callee(...)`, EXX emits the macro call followed by the
+procedure's return sequence. Branches spanning the expansion use the
+long form because its size is unknown.
+
 ### Conditional calls
 
 When a branch only calls a procedure, EXX can emit a conditional `call`.

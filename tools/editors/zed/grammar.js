@@ -18,7 +18,7 @@ module.exports = grammar({
       $.constant_declaration, $.origin_declaration, $.abi_use, $.assembly, ';')),
 
     procedure: $ => seq($._signature, optional($.frame), optional($.clobbers), $.block),
-    external_procedure: $ => seq('extern', $._signature, optional($.clobbers)),
+    external_procedure: $ => seq('extern', $._signature, optional($.clobbers), optional($.call_macro)),
     procedure_type: $ => seq('type', $._signature, optional($.clobbers)),
     _signature: $ => seq(optional($.procedure_results), field('name', $.identifier),
       '(', commaSep($.parameter), ')'),
@@ -39,6 +39,8 @@ module.exports = grammar({
     assembly_name_list: $ => seq('(', commaSep($._assembly_location), ')'),
     _assembly_location: $ => choice($._location, $.qualified_name),
     clobbers: $ => seq('clobbers', $.name_list),
+    call_macro: $ => seq('via', field('name', $.identifier),
+      optional(seq('(', commaSep(choice($.identifier, $.qualified_name, $.number)), ')'))),
     name_list: $ => seq('(', commaSep($._location), ')'),
     _location: $ => choice($.identifier, $.shadow_pair),
     arrow: _ => choice('→', '->'),

@@ -68,8 +68,8 @@ def _indexed_zero_store(ins):
 
 
 def optimize(code, writable, outputs, clear_accumulator):
-    # Inline assembly can introduce edges and references absent from the IR.
-    if any(ins.mnemonic == "asm" for ins in code):
+    # Assembler blocks and macros can introduce references absent from the IR.
+    if any(ins.mnemonic in ("asm", "macro_call") for ins in code):
         return code
     code = _hoist_branch_loads(code)
     touched = clear_accumulator.writes

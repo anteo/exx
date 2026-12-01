@@ -61,7 +61,7 @@ def _share_returns(procedure):
     while end:
         end -= 1
         last = code[end]
-        if last.mnemonic == "asm":
+        if last.mnemonic in ("asm", "macro_call"):
             shared.clear()
         if last.mnemonic != "ret" or last.operands:
             continue
