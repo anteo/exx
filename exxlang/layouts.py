@@ -61,6 +61,9 @@ class LayoutTable:
         width = SCALAR_WIDTHS.get(name)
         return width // 8 if width else self.sizes.get(name)
 
+    def has_layout(self, name):
+        return name in self.structs or name in self._external_layouts
+
     def resolve(self):
         for name in self.structs:
             self._resolve_struct(name, ())

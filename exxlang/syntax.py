@@ -135,3 +135,4 @@ class Program:
     constants: tuple[Constant, ...] = ()
     origins: tuple[Origin, ...] = ()
     uses: tuple[AbiUse, ...] = ()
+    procedure_types: tuple[Proc, ...] = ()

@@ -612,6 +612,47 @@ fetch:
     jp read_byte
 ```
 
+### Indirect calls
+
+`type` declares a procedure pointer's register ABI and can be shared in an
+ABI file. Bind the pointer to BC, DE, HL, IX or IY as a parameter or local
+alias. A word address assigned to the pointer must name code in the current
+memory map that implements the declared ABI.
+
+```text
+type A FILTER(value → A) clobbers(F)
+
+A apply_filter(handler: FILTER → BC, value → A) clobbers(F) {
+    return handler(value)
+}
+
+A apply_and_step(handler: FILTER → IX, value → A) clobbers(F) {
+    A = handler(value)
+    ++A
+}
+```
+
+```asm
+apply_filter:
+    push bc
+    ret
+
+apply_and_step:
+    call exx__indirect_apply_and_step_ix
+    inc a
+    ret
+
+exx__indirect_apply_and_step_ix:
+    jp (ix)
+```
+
+Tail calls through HL, IX or IY use indirect `jp`. Ordinary calls share a
+private trampoline for each address register in the translation unit.
+Procedure types require register parameters. The usual checks for arguments,
+results and clobbers apply. EXX also keeps the address live through argument
+preparation and tail-call register restoration. The target can use the
+address register as a result or clobber once control has transferred.
+
 ### Conditional calls
 
 When a branch only calls a procedure, EXX can emit a conditional `call`.

@@ -6,7 +6,7 @@
 [ (type_name) (binding_type) ] @type
 
 [ "if" "else" "do" "while" "repeat" "break" "goto" "return" "keep"
-  "extern" "data" "field" "layout" "struct" "const" "origin" "use" "frame" "stack" "clobbers" "asm" ] @keyword
+  "extern" "type" "data" "field" "layout" "struct" "const" "origin" "use" "frame" "stack" "clobbers" "asm" ] @keyword
 
 [ (arrow) (assignment_operator) (postfix_operator) "→" "←" "->" "=" "++" "--" "+" "-" "*" "!" "~" "$"
   "&" "|" "^" "&&" "||" "<<" ">>" "==" "!=" "<" "<=" ">" ">=" "?" ] @operator
@@ -15,6 +15,7 @@
 
 (procedure name: (identifier) @function)
 (external_procedure name: (identifier) @function)
+(procedure_type name: (identifier) @type)
 (call function: (_) @function)
 (parameter name: (identifier) @variable.parameter)
 (member_declaration name: (identifier) @property)

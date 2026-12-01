@@ -35,6 +35,10 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
   the pair alias, and `keep` restores the original aliases.
 - EXX checks call locations and clobbers. Prepare inputs explicitly, either
   before the call or with `(register = expression)` in the argument list.
+- Declare a callback ABI with `type A FILTER(value → A) clobbers(F)`.
+  A parameter or alias `handler: FILTER → BC` is callable as `handler(value)`.
+  Load the address before calling a local alias. Use `return handler(value)`
+  for a tail call. Procedure types take register arguments and may live in an ABI file.
 - Use `return` or the closing brace when all required results are defined.
   Mark outputs that may be undefined with `?` in the signature, as in `(CF, A?)`.
   Capture them as `(CF, A)` and document when the caller can use them.

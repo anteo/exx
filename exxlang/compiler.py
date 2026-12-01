@@ -31,7 +31,7 @@ class Procedure:
 class CompiledModule(list[Procedure]):
     """Lowered procedures and other module items in source order."""
 
-    def __init__(self, procedures, comments, assembly, data, structs, directives, abi_dependencies):
+    def __init__(self, procedures, comments, assembly, data, structs, directives, abi_dependencies, trampolines):
         super().__init__(procedures)
         self.comments = comments
         self.assembly = assembly
@@ -39,6 +39,7 @@ class CompiledModule(list[Procedure]):
         self.structs = structs
         self.directives = directives
         self.abi_dependencies = abi_dependencies
+        self.trampolines = trampolines
 
 
 @dataclass
@@ -140,6 +141,7 @@ def abi_key(cpu, proc):
 @dataclass
 class Declarations:
     procedures: dict = field(default_factory=dict)
+    procedure_types: dict = field(default_factory=dict)
     data: dict = field(default_factory=dict)
     layouts: LayoutTable = field(default_factory=LayoutTable)
     constants: dict = field(default_factory=dict)
@@ -180,7 +182,7 @@ class Declarations:
             self.constants[name] = (constant, source)
 
     def declaration_site(self, name):
-        signature = self.data.get(name) or self.procedures.get(name)
+        signature = self.data.get(name) or self.procedures.get(name) or self.procedure_types.get(name)
         if signature is not None:
             return signature.line, self.signature_sources[name]
         declaration = self.constants.get(name) or self.layouts.structs.get(name)
@@ -215,6 +217,17 @@ class Declarations:
         if value is None:
             raise ExxError(expr.line, "expected a constant expression")
         return value
+
+    def validate_register_type(self, cpu, type_name, reg, line):
+        if type_name in self.procedure_types:
+            registers = getattr(cpu, "indirect_registers", ())
+            if reg not in registers:
+                choices = ", ".join(registers)
+                message = (f"a procedure pointer requires one of {choices}" if registers
+                           else f"the {cpu.name} platform does not support procedure pointers")
+                raise ExxError(line, message)
+        elif type_name and reg not in cpu.layout_registers:
+            raise ExxError(line, "an EXX structure pointer requires " + " or ".join(cpu.layout_registers))
 
 
 def lower_data(symbol, declarations, cpu):
@@ -290,6 +303,46 @@ def resolve_stack_arguments(cpu, proc, declarations):
     return replace(proc, params=tuple(params))
 
 
+def validate_signature(cpu, proc, declarations):
+    validate_group(cpu, (p.register for p in proc.params if p.register is not None), proc.line)
+    validate_group(cpu, proc.outputs, proc.line)
+    validate_group(cpu, proc.clobbers, proc.line, allow_group=True)
+    names = set()
+    for p in proc.params:
+        if p.name in names or (cpu.resources(p.name) and p.name != p.register):
+            raise ExxError(p.line, f"invalid or duplicate parameter name {p.name}")
+        if p.register is not None:
+            declarations.validate_register_type(cpu, p.type_name, p.register, p.line)
+        names.add(p.name)
+
+
+def collect_procedure_types(cpu, declarations, units):
+    for source, program in units:
+        for signature in program.procedure_types:
+            name = signature.name
+            try:
+                if (name in _SCALAR_WIDTHS or name in declarations.constants or declarations.layouts.has_layout(name)
+                        or cpu.register(name.upper()) or name.upper() in cpu.unsupported_registers
+                        or name.lower().startswith("exx__")):
+                    raise ExxError(signature.line, f"invalid or conflicting procedure type {name}")
+                if name in declarations.procedure_types:
+                    raise declaration_conflict(signature.line, f"duplicate procedure type {name}",
+                                               *declarations.declaration_site(name))
+                if any(param.register is None for param in signature.params):
+                    raise ExxError(signature.line, "procedure types require register parameters")
+            except ExxError as error:
+                error.source = source
+                raise
+            declarations.procedure_types[name] = signature
+            declarations.signature_sources[name] = source
+    for signature in declarations.procedure_types.values():
+        try:
+            validate_signature(cpu, signature, declarations)
+        except ExxError as error:
+            error.source = declarations.signature_sources[signature.name]
+            raise
+
+
 def collect_signatures(cpu, program, declarations, source, *, interface=False):
     if interface and program.assembly:
         raise ExxError(program.assembly[0].line, "an ABI file may only contain declarations")
@@ -300,6 +353,9 @@ def collect_signatures(cpu, program, declarations, source, *, interface=False):
         name = symbol.name
         if name in found or name in declarations.constants or name in declarations.layouts.definitions:
             raise declaration_conflict(symbol.line, f"invalid or conflicting data symbol {name}",
+                                       *declarations.declaration_site(name))
+        if name in declarations.procedure_types:
+            raise declaration_conflict(symbol.line, f"{name} is declared as a procedure type",
                                        *declarations.declaration_site(name))
         if name.lower().startswith("exx__") or cpu.register(name.upper()) or name.upper() in cpu.unsupported_registers:
             raise ExxError(symbol.line, f"invalid or conflicting data symbol {name}")
@@ -324,20 +380,14 @@ def collect_signatures(cpu, program, declarations, source, *, interface=False):
         if proc.name in declarations.constants or proc.name in declarations.layouts.definitions:
             raise declaration_conflict(proc.line, f"{proc.name} is declared as a constant or struct",
                                        *declarations.declaration_site(proc.name))
+        if proc.name in declarations.procedure_types:
+            raise declaration_conflict(proc.line, f"{proc.name} is declared as a procedure type",
+                                       *declarations.declaration_site(proc.name))
         if interface and proc.body is not None:
-            raise ExxError(proc.line, "a shared ABI file may only contain extern, struct, layout, field and const declarations")
+            raise ExxError(proc.line, "a shared ABI file may only contain extern, type, struct, layout, field and const declarations")
         if proc.name.lower().startswith("exx__"):
             raise ExxError(proc.line, "the exx__ prefix is reserved for generated labels")
-        validate_group(cpu, (p.register for p in proc.params if p.register is not None), proc.line)
-        validate_group(cpu, proc.outputs, proc.line)
-        validate_group(cpu, proc.clobbers, proc.line, allow_group=True)
-        names = set()
-        for p in proc.params:
-            if p.name in names or (cpu.resources(p.name) and p.name != p.register):
-                raise ExxError(p.line, f"invalid or duplicate parameter name {p.name}")
-            if p.register is not None and p.type_name and p.register not in cpu.layout_registers:
-                raise ExxError(p.line, "an EXX structure pointer requires " + " or ".join(cpu.layout_registers))
-            names.add(p.name)
+        validate_signature(cpu, proc, declarations)
         proc = resolve_stack_arguments(cpu, proc, declarations)
         previous = found.get(proc.name)
         if previous is not None:
@@ -353,11 +403,12 @@ def collect_signatures(cpu, program, declarations, source, *, interface=False):
 
 
 class Lowering:
-    def __init__(self, proc, declarations, cpu):
+    def __init__(self, proc, declarations, cpu, indirect_calls):
         self.cpu = cpu
         self.proc = proc
         self.declarations = declarations
         self.symbols = declarations.procedures
+        self.indirect_calls = indirect_calls
         self.aliases = {p.name: self.register_alias(p.name, p.register, p.type_name)
                         for p in proc.params if p.register is not None}
         self.layouts = {p.register: p.type_name for p in proc.params if p.register and p.type_name}
@@ -449,6 +500,8 @@ class Lowering:
         alias = self.aliases.get(base.value) if base.kind == "name" else None
         if alias is None or alias.type_name is None:
             raise ExxError(expr.line, "field access requires a typed " + " or ".join(self.cpu.layout_registers) + " binding")
+        if alias.type_name in self.declarations.procedure_types:
+            raise ExxError(expr.line, f"procedure pointer {alias.name} has no structure fields")
         self.read_alias(self.alias_operand(base.value, expr.line), expr.line)
         return self.member_operand(alias.register, alias.type_name, path[::-1], expr.line)
 
@@ -688,7 +741,10 @@ class Lowering:
         return count
 
     def call(self, expr, targets=None, tail=False):
-        callee = self.symbols.get(expr.value)
+        alias = self.aliases.get(expr.value)
+        signature = self.declarations.procedure_types.get(alias.type_name) if alias is not None else None
+        address = self.alias_operand(expr.value, expr.line) if signature is not None else None
+        callee = signature or self.symbols.get(expr.value)
         if callee is None and expr.value in self.cpu.load_names:
             if tail or targets is None or len(targets) != 1:
                 raise ExxError(expr.line, f"assign the result of {expr.value} to one register")
@@ -704,8 +760,9 @@ class Lowering:
             return
         if callee is None:
             raise ExxError(expr.line, f"undeclared procedure {expr.value}")
+        name = expr.value
         if len(expr.args) != len(callee.params):
-            raise ExxError(expr.line, f"{callee.name} expects {len(callee.params)} arguments")
+            raise ExxError(expr.line, f"{name} expects {len(callee.params)} arguments")
         register_args = []
         stack_fragments = []
         for arg, param in zip(expr.args, callee.params):
@@ -715,11 +772,13 @@ class Lowering:
                 register_args.append((arg, param))
         ready = parts(self.cpu, (param.register for arg, param in register_args
                                 if arg.kind not in ("assign", "prefix_update")))
+        if address is not None:
+            ready |= self.cpu.resources(address.text)
         cleanup = self.prepare_stack_call(stack_fragments, ready, expr.line) if stack_fragments else 0
         for arg, param in register_args:
             loc, _ = self.argument_value(arg, ready)
             if loc != self.cpu.register(param.register):
-                raise ExxError(arg.line, f"{callee.name}: {param.name} expects {param.register}, got {loc.text}")
+                raise ExxError(arg.line, f"{name}: {param.name} expects {param.register}, got {loc.text}")
             if param.type_name:
                 layout = loc.alias.type_name if loc.alias is not None else self.layouts.get(loc.text)
                 if layout != param.type_name:
@@ -729,17 +788,26 @@ class Lowering:
         if targets is not None:
             actual = tuple(self.operand(t, read_alias=False) for t in targets)
             if actual != tuple(self.cpu.register(o) for o in callee.outputs):
-                raise ExxError(expr.line, f"{callee.name} returns ({', '.join(callee.outputs)}); capture the declared locations")
+                raise ExxError(expr.line, f"{name} returns ({', '.join(callee.outputs)}); capture the declared locations")
         if tail and (self.proc.outputs != callee.outputs
                      or not callee.optional_outputs.issubset(self.proc.optional_outputs)):
-            raise ExxError(expr.line, f"tail call to {callee.name} has incompatible results")
-        if callee.body is None:
+            raise ExxError(expr.line, f"tail call to {name} has incompatible results")
+        if address is not None:
+            self.read_alias(address, expr.line)
+        elif callee.body is None:
             self.externals.add(callee.name)
         jump = tail and not cleanup and not any(save.area_size for save in self.kept_words)
         if jump:
             self.restore_kept(0, expr.line, ready)
-        self.emit(self.cpu.call(callee.name, ready, parts(self.cpu, callee.outputs), jump),
-                  expr.line, parts(self.cpu, callee.clobbers), **self.alias_effects(actual))
+        outputs = parts(self.cpu, callee.outputs)
+        if address is not None and jump:
+            instruction = self.cpu.indirect_tail(address.text, ready, outputs)
+        else:
+            if address is not None:
+                label = f"exx__indirect_{self.proc.name}_{address.text.lower()}"
+                name = self.indirect_calls.setdefault(address.text, label)
+            instruction = self.cpu.call(name, ready, outputs, jump)
+        self.emit(instruction, expr.line, parts(self.cpu, callee.clobbers), **self.alias_effects(actual))
         if cleanup:
             self.target_code(self.cpu.adjust_call_stack(cleanup), expr.line)
         if tail and not jump:
@@ -919,8 +987,7 @@ class Lowering:
             raise ExxError(stmt.line, "← requires a physical register on the left")
         if src is None or not src.resources:
             raise ExxError(stmt.line, "← requires an existing register alias on the right")
-        if src.type_name and dst.text not in self.cpu.layout_registers:
-            raise ExxError(stmt.line, "an EXX structure pointer requires " + " or ".join(self.cpu.layout_registers))
+        self.declarations.validate_register_type(self.cpu, src.type_name, dst.text, stmt.line)
         value = self.alias_operand(src.name, stmt.line)
         self.read_alias(value, stmt.line)
         if dst == value:
@@ -953,8 +1020,7 @@ class Lowering:
                 if (name in self.aliases or name in self.stack_args or self.cpu.resources(name)
                         or not self.cpu.register(reg)):
                     raise ExxError(stmt.line, f"invalid binding {name} → {reg}")
-                if type_name and reg not in self.cpu.layout_registers:
-                    raise ExxError(stmt.line, "an EXX structure pointer requires " + " or ".join(self.cpu.layout_registers))
+                self.declarations.validate_register_type(self.cpu, type_name, reg, stmt.line)
                 alias = self.register_alias(name, reg, type_name or self.layouts.get(reg))
                 self.aliases[name] = alias
                 self.bind_alias(alias, alias.resources, stmt.line)
@@ -1078,6 +1144,19 @@ class Lowering:
         return Procedure(self.proc.name, code, self.externals, self.cpu.name, self.proc.start, self.proc.end)
 
 
+def indirect_trampolines(cpu, procedures, indirect_calls):
+    remaining = {name: register for register, name in indirect_calls.items()}
+    for procedure in procedures:
+        for ins in procedure.instructions:
+            if ins.mnemonic != "call":
+                continue
+            name = ins.operands[-1]
+            register = remaining.pop(name, None)
+            if register is not None:
+                yield Procedure(name, cpu.indirect_transfer(register), set(), cpu.name,
+                                procedure.end, procedure.end)
+
+
 def compile_source(source: str, *, platform=None, interfaces=(), source_path=None, abi_paths=()) -> CompiledModule:
     cpu = platforms.create(platform)
     declared = Declarations()
@@ -1097,6 +1176,7 @@ def compile_source(source: str, *, platform=None, interfaces=(), source_path=Non
     for path, unit in parsed_interfaces:
         declared.collect_constants(cpu, unit, path)
     declared.collect_constants(cpu, program, source_path)
+    collect_procedure_types(cpu, declared, (*parsed_interfaces, (source_path, program)))
     for name in declared.constants:
         declared.evaluate_constant(name, cpu)
     for path, unit in parsed_interfaces:
@@ -1110,9 +1190,13 @@ def compile_source(source: str, *, platform=None, interfaces=(), source_path=Non
     directives = [Directive(c.name, declared.constant_values[c.name].text, c.start) for c in program.constants]
     directives.extend(Directive(None, declared.require_constant(origin.value, cpu).text, origin.start)
                       for origin in program.origins)
-    module = CompiledModule((Lowering(declared.procedures[proc.name], declared, cpu).finish() for proc in program.procs
-                             if proc.body is not None), comments, program.assembly, data,
-                            tuple(declared.layouts.definitions.values()), tuple(directives), tuple(imported.units))
+    indirect_calls = {}
+    procedures = tuple(Lowering(declared.procedures[proc.name], declared, cpu, indirect_calls).finish()
+                       for proc in program.procs if proc.body is not None)
+    trampolines = tuple(indirect_trampolines(cpu, procedures, indirect_calls))
+    module = CompiledModule(procedures, comments, program.assembly, data,
+                            tuple(declared.layouts.definitions.values()), tuple(directives), tuple(imported.units),
+                            trampolines)
     layout = getattr(cpu, "layout_module", None)
     if layout is not None:
         layout(module)

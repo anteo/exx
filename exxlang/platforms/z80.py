@@ -650,6 +650,15 @@ def branch(
     return compare, _jump(COMPARISONS[relation], label)
 
 
+def indirect_transfer(register_name):
+    operand = register_name.lower()
+    if register_name in ("BC", "DE"):
+        return (Instruction("push", (operand,), resources(register_name), encoded_size=1),
+                Instruction("ret", falls_through=False, encoded_size=1))
+    size = 2 if register_name in INDEX_REGISTERS else 1
+    return (Instruction("jp", (f"({operand})",), resources(register_name), falls_through=False, encoded_size=size),)
+
+
 def compact(code: list[Instruction], *, writable=frozenset(), outputs=frozenset()) -> tuple[Instruction, ...]:
     """Fold short control-flow patterns after the ABI analysis."""
     code = optimize(code, writable, outputs, CLEAR_ACCUMULATOR)
@@ -665,6 +674,12 @@ def compact(code: list[Instruction], *, writable=frozenset(), outputs=frozenset(
             index += 1
             continue
         index += 1
+        if instruction.mnemonic == "indirect_tail":
+            *setup, jump = indirect_transfer(instruction.operands[0])
+            compacted.extend(replace(ins, source_offset=instruction.source_offset) for ins in setup)
+            compacted.append(replace(jump, reads=instruction.reads, writes=instruction.writes,
+                                     source_offset=instruction.source_offset))
+            continue
         if instruction.mnemonic == "load_word_hl":
             destination, = instruction.operands
             low, high = register(destination[1]), register(destination[0])
@@ -747,6 +762,7 @@ class Z80:
     unsupported_registers = UNSUPPORTED_REGISTERS
     layout_registers = tuple(sorted(INDEX_REGISTERS))
     frame_registers = layout_registers
+    indirect_registers = ("BC", "DE", "HL", "IX", "IY")
     frame_flags = WORD_ADD_FLAGS
     frame_status_register = "AF"
     stack_return_size = STACK_WORD_SIZE
@@ -783,9 +799,14 @@ class Z80:
     constant_return = staticmethod(constant_return)
     compact = staticmethod(compact)
     layout_module = staticmethod(relax_branches)
+    indirect_transfer = staticmethod(indirect_transfer)
 
     def call(self, name, inputs, outputs, tail):
         return Instruction("jp" if tail else "call", (name,), inputs, outputs, falls_through=not tail)
+
+    def indirect_tail(self, register_name, inputs, outputs):
+        # Keep the transfer atomic for ABI analysis and conditional JP folding.
+        return Instruction("indirect_tail", (register_name,), inputs, outputs, falls_through=False)
 
     def ret(self, outputs=frozenset()):
         return Instruction("ret", reads=outputs, falls_through=False)

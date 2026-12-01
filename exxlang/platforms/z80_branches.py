@@ -128,7 +128,8 @@ def _long_repeat(ins):
 def relax_branches(module):
     code = []
     bodies = []
-    for item in sorted([*module, *module.assembly, *module.data, *module.directives], key=lambda item: item.start):
+    for item in sorted([*module, *module.trampolines, *module.assembly, *module.data, *module.directives],
+                       key=lambda item: item.start):
         if isinstance(item, (AsmBlock, Directive)):
             # An ORG or raw assembly can change where following code lands.
             if isinstance(item, Directive) and item.name is not None:
@@ -159,7 +160,7 @@ def relax_branches(module):
     for i, ins in enumerate(code):
         if i in fallthrough:
             continue
-        if ins.mnemonic == "djnz" or (ins.mnemonic in ("jp", "jr") and
+        if ins.mnemonic == "djnz" or (ins.mnemonic in ("jp", "jr") and not ins.operands[-1].startswith("(") and
                 (len(ins.operands) == 1 or ins.operands[0] in _JR_CONDITIONS)):
             sizes[i] = 2
             branches[i] = labels.get(ins.operands[-1])

@@ -104,6 +104,7 @@ class _Parser:
         constants = []
         origins = []
         uses = []
+        procedure_types = []
         self._skip_separators()
         while self.token.kind != "eof":
             line = self.token.line
@@ -111,6 +112,8 @@ class _Parser:
             following = self.tokens[self.index + 1] if self.token.kind != "eof" else self.token
             if self.token.value == "data" and following.kind == "name":
                 data.append(self._data(is_extern))
+            elif not is_extern and self._accept("type"):
+                procedure_types.append(self._procedure(True, line))
             elif not is_extern and self.token.value == "field" and (following.kind == "name" or following.value == "{"):
                 self._advance()
                 self._declaration_group(lambda: self._field_entry(fields))
@@ -139,7 +142,7 @@ class _Parser:
                 procs.append(self._procedure(is_extern, line))
             self._skip_separators()
         return Program(tuple(procs), tuple(data), tuple(fields), tuple(assembly), tuple(layouts), tuple(structs),
-                       tuple(constants), tuple(origins), tuple(uses))
+                       tuple(constants), tuple(origins), tuple(uses), tuple(procedure_types))
 
     def _abi_use(self) -> AbiUse:
         token = self.token

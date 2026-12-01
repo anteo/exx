@@ -13,12 +13,13 @@ module.exports = grammar({
   word: $ => $.identifier,
 
   rules: {
-    source_file: $ => repeat(choice($.procedure, $.external_procedure,
+    source_file: $ => repeat(choice($.procedure, $.external_procedure, $.procedure_type,
       $.data_declaration, $.field_declaration, $.layout_declaration, $.struct_declaration,
       $.constant_declaration, $.origin_declaration, $.abi_use, $.assembly, ';')),
 
     procedure: $ => seq($._signature, optional($.frame), optional($.clobbers), $.block),
     external_procedure: $ => seq('extern', $._signature, optional($.clobbers)),
+    procedure_type: $ => seq('type', $._signature, optional($.clobbers)),
     _signature: $ => seq(optional($.procedure_results), field('name', $.identifier),
       '(', commaSep($.parameter), ')'),
     procedure_results: $ => choice($._procedure_result,
