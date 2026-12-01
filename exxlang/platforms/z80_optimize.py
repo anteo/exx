@@ -82,6 +82,12 @@ def optimize(code, writable, outputs, clear_accumulator):
     index = 0
     while index < len(code):
         ins = code[index]
+        if (ins.mnemonic == "or" and ins.operands == ("a",) and index > 0
+                and code[index - 1].mnemonic in ("and", "xor")
+                and code[index - 1].source_offset == ins.source_offset and "HF" not in live_after[index]):
+            # The preceding logical operation already tested A. Only HF can differ.
+            index += 1
+            continue
         if ins.mnemonic == "ld" and ins.operands == ("a", "0") and not flags & live_after[index]:
             result.append(replace(clear_accumulator, source_offset=ins.source_offset,
                                   unroll_iteration=ins.unroll_iteration))

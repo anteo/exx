@@ -518,6 +518,27 @@ status:
     ret
 ```
 
+### Returning a condition in Z or CF
+
+A procedure with the sole result `Z` or `CF` can return a condition using
+the same expressions as `if`. The flag is set when the condition is true.
+`return true` and `return false` set and clear the result flag explicitly.
+The procedure's ABI must cover all side effects. Clearing `Z` with
+`return false` uses `A` as scratch.
+
+```exx
+Z matches(value → A, expected → E) clobbers(F) {
+    return value == expected
+}
+
+CF below_limit(value → A) clobbers(F) {
+    return value < 32
+}
+```
+
+Both examples use `cp` and `ret`. The first returns the equality flag and
+the second returns the unsigned borrow flag.
+
 ### Returning values already in registers
 
 `return` by itself returns the current values in the registers and flags named

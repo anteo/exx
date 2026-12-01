@@ -57,3 +57,34 @@ check:
     def test_clobbers_still_checks_other_flags_changed_by_subtraction(self):
         with self.assertRaisesRegex(ExxError, "undeclared clobber"):
             compile_source("A delta(value → A) clobbers(Z, CF) { (A, borrow → CF) = value - 7 }")
+
+    def test_return_boolean_constants_in_zero_flag(self):
+        for value, clobbers, result in (("true", "AF", "xor a"), ("false", "AF", "xor a\n    inc a"),
+                                        ("true", "F", "cp a")):
+            with self.subTest(value=value, clobbers=clobbers):
+                source = f"Z f() clobbers({clobbers}) {{ return {value} }}"
+                self.assertIn(f"    {result}\n    ret\n", emit(compile_source(source), "asm"))
+        with self.assertRaisesRegex(ExxError, "undeclared clobber: A"):
+            compile_source("Z f() clobbers(F) { return false }")
+
+    def test_return_conditions_directly_in_flags(self):
+        for flag, relation, clobbers, result in (
+                ("Z", "==", "F", "cp (ix + 0)"), ("CF", "<", "F", "cp (ix + 0)"),
+                ("CF", ">=", "F", "cp (ix + 0)\n    ccf"),
+                ("Z", ">=", "AF", "cp (ix + 0)\n    sbc a, a")):
+            with self.subTest(flag=flag, relation=relation):
+                source = f"{flag} f(value → A, args → IX) clobbers({clobbers}) {{ return value {relation} args[0] }}"
+                self.assertIn(f"    {result}\n    ret\n", emit(compile_source(source), "asm"))
+        with self.assertRaisesRegex(ExxError, "undeclared clobber"):
+            compile_source("CF f(a_byte → A) { return a_byte < 7 }")
+
+    def test_return_zero_test_reuses_flags_from_mask(self):
+        source = "Z f(value → A) clobbers(AF) { return (A = value & 7) == 0 }"
+        self.assertIn("    and 7\n    ret\n", emit(compile_source(source), "asm"))
+
+    def test_return_compound_condition_short_circuits(self):
+        source = "CF f(value → A) clobbers(F) { return value$0 || value == 12 }"
+        output = emit(compile_source(source), "asm")
+        self.assertRegex(output, r"    bit 0, a\n    jr nz, \w+\n    cp 12\n")
+        self.assertIn("    scf\n", output)
+        self.assertIn("    ccf\n", output)

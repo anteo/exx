@@ -48,6 +48,9 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
   `return value` and `return (flag, value)` prepare results.
   `return callee(args)` requires matching results. Register-only calls can
   jump directly. Stack calls use `call`, clean up and return.
+- For a sole `Z` or `CF` output, `return condition` sets the flag when true.
+  `return true` and `return false` give explicit flag values. Include the
+  other effects in `clobbers`. `return false` into `Z` uses `A` as scratch.
 - `clobbers(F)` covers all flags. Include every caller-visible change,
   including changes caused by a comparison or a helper. For a call that
   clobbers a live register, preserve it with `keep` or reload it.

@@ -305,19 +305,24 @@ def constant_return(
     writable: frozenset[str],
 ) -> tuple[Instruction, ...] | None:
     affected = FLAGS | {"A"}
-    if outputs != ("CF", "A") or len(values) != 2 or affected - writable:
-        return None
-    carry, result = (
+    constants = tuple(
         _literal(value.text) if value.kind == "imm" else None for value in values
     )
-    if carry != 0 or result not in (0, 1):
-        return None
-
-    # Self-XOR always produces zero, so the old value of A is irrelevant.
-    if result == 0:
-        return (CLEAR_ACCUMULATOR,)
     increment = Instruction("inc", ("a",), resources("A"), affected - {"CF"}, encoded_size=1)
-    return CLEAR_ACCUMULATOR, increment
+    if outputs == ("Z",):
+        if constants == (1,):
+            if "A" in writable:
+                return (CLEAR_ACCUMULATOR,)
+            return (Instruction("cp", ("a",), writes=FLAGS, encoded_size=1),)
+        if constants == (0,):
+            return CLEAR_ACCUMULATOR, increment
+
+    if outputs == ("CF", "A") and not affected - writable:
+        if constants == (0, 0):
+            return (CLEAR_ACCUMULATOR,)
+        if constants == (0, 1):
+            return CLEAR_ACCUMULATOR, increment
+    return None
 
 
 def _alu_source(src: Operand) -> bool:
@@ -725,6 +730,18 @@ def branch(
     return compare, _jump(COMPARISONS[relation], label)
 
 
+def condition_flag_result(flag, false_condition, writable):
+    if false_condition == FLAG_CONDITIONS[flag][1]:
+        return ()
+    if flag == "CF" and false_condition == "c":
+        return (_complement_carry(),)
+    if flag == "Z" and false_condition in ("c", "nc") and FLAGS | {"A"} <= writable:
+        # A - A - CF is zero exactly when carry is clear.
+        zero_if_no_carry = Instruction("sbc", ("a", "a"), frozenset(("CF",)), FLAGS | {"A"}, encoded_size=1)
+        return (zero_if_no_carry,) if false_condition == "c" else (_complement_carry(), zero_if_no_carry)
+    return None
+
+
 def indirect_transfer(register_name):
     operand = register_name.lower()
     if register_name in ("BC", "DE"):
@@ -873,6 +890,7 @@ class Z80:
     load_intrinsic = staticmethod(load_intrinsic)
     update_intrinsic = staticmethod(update_intrinsic)
     branch = staticmethod(branch)
+    condition_flag_result = staticmethod(condition_flag_result)
     jump = staticmethod(jump)
     repeat_branch = staticmethod(repeat_branch)
     constant_return = staticmethod(constant_return)

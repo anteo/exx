@@ -16,6 +16,8 @@ from .syntax import BitRange, Stmt
 
 _BINARY = {"+": operator.add, "-": operator.sub, "*": operator.mul, "^": operator.xor,
            "&": operator.and_, "|": operator.or_, "<<": operator.lshift, ">>": operator.rshift}
+_COMPARISONS = frozenset(("==", "!=", "<", ">", "<=", ">="))
+_LOGICAL = frozenset(("&&", "||"))
 
 
 @dataclass
@@ -684,7 +686,7 @@ class Lowering:
             self.target_code(self.cpu.bit_branch(location, index, label, truth), expr.line)
         elif expr.kind == "unary" and expr.value == "!":
             self.condition(expr.args[0], label, not truth)
-        elif expr.kind == "binary" and expr.value in ("&&", "||"):
+        elif expr.kind == "binary" and expr.value in _LOGICAL:
             left, right = expr.args
             if (expr.value == "||") == truth:
                 self.condition(left, label, truth)
@@ -695,7 +697,7 @@ class Lowering:
                 self.condition(right, label, truth)
                 self.mark(skip, expr.line)
         else:
-            comparison = expr.kind == "binary" and expr.value in ("==", "!=", "<", ">", "<=", ">=")
+            comparison = expr.kind == "binary" and expr.value in _COMPARISONS
             left = self.value_operand(expr.args[0] if comparison else expr)
             right = self.value_operand(expr.args[1], left.width, self.cpu.operand_reads(left)) if comparison else None
             if comparison and left.kind == "imm" and right.width:
@@ -973,8 +975,19 @@ class Lowering:
         values = elements(stmt.value)
         if len(values) != len(self.proc.outputs):
             raise ExxError(stmt.line, f"expected {len(self.proc.outputs)} return values")
+        flag = self.proc.outputs[0] if self.proc.outputs in (("Z",), ("CF",)) else None
+        if flag is not None:
+            value, = values
+            if (value.kind in ("bit", "assign", "prefix_update")
+                    or value.kind == "binary" and value.value in (_COMPARISONS | _LOGICAL)
+                    or value.kind == "unary" and value.value == "!"):
+                self.prepare_condition_result(flag, value)
+                return
         sources = tuple(self.operand(expr, self.cpu.register(name).width)
                         for expr, name in zip(values, self.proc.outputs))
+        if flag is not None and sources[0].kind in ("reg", "flag") and sources[0].text != flag:
+            self.prepare_condition_result(flag, value, source=sources[0])
+            return
         code = self.cpu.constant_return(self.proc.outputs, sources, self.writable)
         if code is not None:
             self.target_code(code, stmt.line)
@@ -1003,6 +1016,37 @@ class Lowering:
                     break
             else:
                 raise ExxError(stmt.line, "return values overlap; prepare result registers explicitly")
+
+    def prepare_condition_result(self, flag, expr, *, source=None):
+        false = self.label()
+        start = len(self.steps)
+        if source is None:
+            self.condition(expr, false, False)
+        else:
+            self.target_code(self.cpu.branch(source, None, None, false, False), expr.line)
+
+        steps = self.steps[start:]
+        branch = steps[-1].instruction
+        if (branch.branch_target == false and len(branch.operands) == 2
+                and all(step.instruction.branch_target is None and step.instruction.falls_through
+                        and step.instruction.mnemonic != "label" for step in steps[:-1])):
+            code = self.cpu.condition_flag_result(flag, branch.operands[0], self.writable)
+            if code is not None:
+                self.steps.pop()
+                self.target_code(code, expr.line)
+                return
+
+        done = self.label()
+        for value in ("1", "0"):
+            operand = Operand("imm", value)
+            code = self.cpu.constant_return((flag,), (operand,), self.writable)
+            if code is None:
+                code = self.cpu.move(self.cpu.register(flag), operand)
+            self.target_code(code, expr.line)
+            if value == "1":
+                self.emit(self.cpu.jump(done), expr.line)
+                self.mark(false, expr.line)
+        self.mark(done, expr.line)
 
     def save_word(self, reg, line):
         ins, = self.cpu.update_intrinsic("push", (reg,))
