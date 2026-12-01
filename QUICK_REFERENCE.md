@@ -51,6 +51,9 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
 - `clobbers(F)` covers all flags. Include every caller-visible change,
   including changes caused by a comparison or a helper. For a call that
   clobbers a live register, preserve it with `keep` or reload it.
+- `(A, CF) = A - 7` checks that the operation defines the requested flag.
+  `(A, borrow → CF) = A - 7` binds that result to `borrow` in the block.
+  A later write to CF invalidates the alias, even if a call defines a new CF.
 
 ## Choose the Z80 operation explicitly
 

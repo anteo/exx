@@ -559,6 +559,8 @@ class Lowering:
                 return self.stack_operand(self.stack_args[name], path, expr.line)
             alias = self.alias_operand(expr.value, expr.line)
             if alias is not None:
+                if alias.kind == "flag" and alias.alias.resources and not read_alias:
+                    raise ExxError(expr.line, f"flag result alias {expr.value} is read-only")
                 if read_alias:
                     self.read_alias(alias, expr.line)
                 return alias
@@ -836,6 +838,11 @@ class Lowering:
         if rhs.kind == "call" and stmt.op == "=":
             self.call(rhs, elements(stmt.target))
             return
+        if stmt.target.kind == "tuple" and stmt.op == "=" and (
+                (rhs.kind == "binary" and rhs.value in _BINARY)
+                or (rhs.kind == "unary" and rhs.value in ("-", "~"))):
+            self.assign_flag_results(stmt)
+            return
         # A typed member can describe an unaligned field spanning several bytes.
         source = None
         if stmt.op == "=" and (rhs.kind == "field" or
@@ -892,6 +899,36 @@ class Lowering:
         if not code and dst.alias is not None:
             self.bind_alias(dst.alias, self.cpu.resources(dst.text), stmt.line)
         self.target_code(code, stmt.line, outputs=(dst,))
+
+    def assign_flag_results(self, stmt):
+        targets = stmt.target.args
+        if len(targets) < 2 or self.operand(targets[0], read_alias=False).kind != "reg":
+            raise ExxError(stmt.line, "an arithmetic result tuple requires a data register followed by flags")
+
+        flags = set()
+        aliases = {}
+        for result in targets[1:]:
+            location = result.args[0] if result.kind == "flag_binding" else result
+            flag = self.cpu.register(location.value) if location.kind == "name" else None
+            if flag is None or flag.kind != "flag" or flag.text in flags:
+                raise ExxError(result.line, "arithmetic result flags must be distinct physical flags")
+            flags.add(flag.text)
+            if result.kind == "flag_binding":
+                name = result.value
+                if name in aliases or name in self.aliases or name in self.stack_args or self.cpu.resources(name):
+                    raise ExxError(result.line, f"invalid binding {name} → {flag.text}")
+                aliases[name] = RegisterAlias(name, flag.text, None, self.cpu.resources(flag.text))
+
+        start = len(self.steps)
+        self.assign(replace(stmt, target=targets[0]))
+        result = next((step.instruction for step in reversed(self.steps[start:])
+                       if step.instruction.mnemonic != "alias"), None)
+        missing = flags - (result.writes if result is not None else set())
+        if missing:
+            raise ExxError(stmt.line, f"expression does not define flag result {', '.join(sorted(missing))}")
+        for name, alias in aliases.items():
+            self.aliases[name] = alias
+            self.bind_alias(alias, alias.resources, stmt.line)
 
     def returns(self, stmt):
         if stmt.value is not None:
@@ -1035,6 +1072,9 @@ class Lowering:
         inputs, read_operands = locations(block.inputs)
         outputs, written_operands = locations(block.outputs)
         clobbers, _ = locations(block.clobbers, allow_group=True)
+        for operand in written_operands:
+            if operand.kind == "flag" and operand.alias is not None and operand.alias.resources:
+                raise ExxError(block.line, f"flag result alias {operand.alias.name} is read-only")
         for operand in read_operands:
             self.read_alias(operand, block.line)
         self.emit(Instruction("asm", (block.text,), reads=inputs, writes=outputs, invalidates=clobbers),

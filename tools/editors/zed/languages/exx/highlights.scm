@@ -20,6 +20,7 @@
 (procedure_type name: (identifier) @type)
 (call function: (_) @function)
 (parameter name: (identifier) @variable.parameter)
+(flag_result_alias name: (identifier) @variable)
 (member_declaration name: (identifier) @property)
 (bit_field_declaration name: (identifier) @property)
 (field_argument name: (identifier) @property)

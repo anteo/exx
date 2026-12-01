@@ -31,6 +31,7 @@
         { "name": "storage.type.exx", "match": "\\bbits(?=[ \\t]*\\[)" },
         { "name": "constant.language.boolean.exx", "match": "\\b(?:true|false)\\b" },
         { "include": "#abi-locations" },
+        { "name": "variable.other.exx", "match": "\\b[a-zA-Z_]\\w*(?=[ \\t]*→[ \\t]*(?:CF|Z|S|PV|HF|N)\\b)" },
         {
           "match": "^[ \\t]*([a-zA-Z_]\\w*)(?=[ \\t]*:[ \\t]*(?://.*)?$)",
           "captures": { "1": { "name": "entity.name.label.exx" } }

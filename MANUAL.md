@@ -595,6 +595,39 @@ inspect:
     ret
 ```
 
+### Explicit arithmetic flags
+
+The left side of an arithmetic or bitwise assignment can name a data
+register followed by the flags expected from the operation. For example,
+`(A, CF) = A - 7` requests the subtraction result and the borrow flag.
+EXX checks that the operation defines every named flag. The procedure's
+outputs and `clobbers` cover all registers and flags actually changed.
+`clobbers(F)` covers every flag.
+
+Use `name → FLAG` in the tuple to give a particular result a read-only
+name. It is visible after the assignment through the end of the block.
+
+```exx
+A delta(value → A) clobbers(F) {
+    (A, borrow → CF) = value - 7
+    if (borrow) A = 7
+}
+```
+
+```asm
+delta:
+    sub 7
+    jr nc, exx__delta_1
+    ld a, 7
+exx__delta_1:
+    ret
+```
+
+A later instruction or call that writes CF invalidates `borrow`, including
+a call that returns a new CF. A call that preserves CF preserves the alias.
+Restoring AF with `keep(AF)` restores the saved alias with it. Reading
+the physical name `CF` uses its current value.
+
 ### Tail calls
 
 Returning a register-only call with a matching result ABI transfers control to

@@ -528,7 +528,7 @@ class _Parser:
         if self._accept("("):
             if self._accept(")"):
                 return Expr("tuple", None, (), token.line)
-            item = self._expression()
+            item = self._tuple_item()
             if self._accept("="):
                 if item.kind != "name":
                     raise ExxError(item.line, "a nested assignment requires a register name")
@@ -538,7 +538,7 @@ class _Parser:
             if self._accept(")"):
                 return item
             self._expect(",")
-            return Expr("tuple", None, (item, *self._list_tail()), token.line)
+            return Expr("tuple", None, (item, *self._list_tail(self._tuple_item)), token.line)
         if token.kind == "shadow_pair":
             self._advance()
             return Expr("name", token.value, (), token.line)
@@ -560,6 +560,15 @@ class _Parser:
                         break
             return value
         raise ExxError(token.line, f"expected an expression, found {self._found()}")
+
+    def _tuple_item(self) -> Expr:
+        item = self._expression()
+        if not self._accept("→"):
+            return item
+        if item.kind != "name" or "." in item.value:
+            raise ExxError(item.line, "a flag result alias requires a name")
+        flag = self._expect_name()
+        return Expr("flag_binding", item.value, (Expr("name", flag.value, (), flag.line),), item.line)
 
     def _call_argument(self) -> Expr:
         start = self.index

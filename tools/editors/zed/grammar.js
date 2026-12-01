@@ -102,7 +102,8 @@ module.exports = grammar({
       $.index_expression, $.bit_expression, $._atom),
     _atom: $ => choice($._location, $.qualified_name, $.access, $.call,
       $.number, $.boolean, $.tuple_or_group),
-    tuple_or_group: $ => seq('(', commaSep($._expression), ')'),
+    tuple_or_group: $ => seq('(', commaSep(choice($._expression, $.flag_result_alias)), ')'),
+    flag_result_alias: $ => seq(field('name', $.identifier), '→', field('flag', $.identifier)),
     assignment_expression: $ => seq('(', choice($._location, $.qualified_name), '=', $._expression, ')'),
     binary_expression: $ => choice(...binaryOperators.map((operators, index) =>
       prec.left(index + 1, seq($._expression,
