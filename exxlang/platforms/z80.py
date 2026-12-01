@@ -885,4 +885,4 @@ class Z80:
         return Instruction("indirect_tail", (register_name,), inputs, outputs, falls_through=False)
 
     def ret(self, outputs=frozenset()):
-        return Instruction("ret", reads=outputs, falls_through=False)
+        return Instruction("ret", reads=outputs, falls_through=False, encoded_size=1)
