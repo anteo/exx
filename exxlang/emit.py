@@ -2,9 +2,10 @@
 
 from collections import deque
 from hashlib import sha256
+from itertools import groupby
 import re
 
-from .ir import Directive, StaticData
+from .ir import Directive, Instruction, StaticData
 from .registry import targets
 from .syntax import AsmBlock
 
@@ -29,6 +30,7 @@ class Assembler:
     platforms: tuple[str, ...]
     indent = " " * DEFAULT_INDENT
     local_label_prefix = ""
+    unroll_directives: tuple[str, str] | None = None
 
     def header(self, procedures, section):
         return []
@@ -41,6 +43,31 @@ class Assembler:
 
     def constant(self, name, value):
         return f"{name} EQU {value}"
+
+    def instruction_stream(self, instructions):
+        if self.unroll_directives is None:
+            yield from instructions
+            return
+
+        begin, end = self.unroll_directives
+        for expansion, group in groupby(instructions, key=lambda ins: (ins.unroll_iteration or (None,))[0]):
+            if expansion is None:
+                yield from group
+                continue
+            block = tuple(group)
+            count = block[0].unroll_iteration[2]
+            width, remainder = divmod(len(block), count)
+            # Compare the final copies, after optimization and branch layout.
+            # Raw assembler may define its own symbols or directives.
+            if count > 1 and width and not remainder and all(
+                    ins.unroll_iteration[1] == index // width and ins == block[index % width]
+                    and ins.mnemonic not in ("label", "asm", "macro_call")
+                    for index, ins in enumerate(block)):
+                yield Instruction(begin, (str(count),), source_offset=block[0].source_offset)
+                yield from block[:width]
+                yield Instruction(end, source_offset=block[width - 1].source_offset)
+            else:
+                yield from block
 
     def local_labels(self, procedure):
         # Assembler blocks and macros can change the anchor for local labels.
@@ -106,7 +133,7 @@ class Assembler:
                 raise ValueError(f"{self.name} cannot emit {procedure.platform} instructions")
             local_labels = self.local_labels(procedure)
             lines.append(f"{procedure.name}:")
-            for ins in procedure.instructions:
+            for ins in self.instruction_stream(procedure.instructions):
                 emit_comments(ins.source_offset, padding)
                 if ins.mnemonic == "asm":
                     lines.extend(_asm_lines(ins.operands[0]))

@@ -114,6 +114,24 @@ def assemble_long_repeat(directory: Path, sjasmplus: str, z80asm: str) -> None:
     print("long repeat: both assemblers produced the expected back edge and exit")
 
 
+def assemble_unroll(directory: Path, sjasmplus: str, z80asm: str) -> None:
+    directory.mkdir()
+    source = directory / "unroll.exx"
+    source.write_text("""const COPIES = 128
+skip_unroll(ptr → HL, skip → Z) clobbers(HL) {
+    if (skip) goto done
+    unroll (COPIES) { ++ptr }
+done:
+}
+""", encoding="utf-8")
+    # JP Z skips all 128 INC HL instructions and lands on RET at $8083.
+    expected = bytes.fromhex("ca 83 80") + bytes([0x23]) * 128 + bytes([0xc9])
+    for target, assembler in (("asm", sjasmplus), ("sjasmplus", sjasmplus), ("z80asm", z80asm)):
+        if assemble(source, target, assembler, directory / target) != expected:
+            raise RuntimeError(f"{target}: incorrect unroll expansion or branch destination")
+    print("unroll: all three targets produced the expected instructions and branch destination")
+
+
 def assemble_local_labels(directory: Path, sjasmplus: str, z80asm: str) -> None:
     directory.mkdir()
     source = directory / "local_labels.exx"
@@ -287,6 +305,7 @@ def main() -> int:
             assemble_origin(Path(scratch) / "origin", args.sjasmplus, args.z80asm)
             assemble_branch_limits(Path(scratch) / "branches", args.sjasmplus, args.z80asm)
             assemble_long_repeat(Path(scratch) / "long", args.sjasmplus, args.z80asm)
+            assemble_unroll(Path(scratch) / "unroll", args.sjasmplus, args.z80asm)
             assemble_local_labels(Path(scratch) / "labels", args.sjasmplus, args.z80asm)
             assemble_field_address(Path(scratch) / "word", args.sjasmplus, args.z80asm)
             assemble_stack_buffer(Path(scratch) / "stack-buffer", args.sjasmplus, args.z80asm)

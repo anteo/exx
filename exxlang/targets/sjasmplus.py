@@ -7,6 +7,7 @@ from .asm import PlainAsm
 class Sjasmplus(PlainAsm):
     name = "sjasmplus"
     local_label_prefix = "."
+    unroll_directives = ("DUP", "EDUP")
 
     def structure_lines(self, structures):
         result = []

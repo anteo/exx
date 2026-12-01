@@ -85,3 +85,5 @@ class Instruction:
     invalidates: frozenset[str] = frozenset()
     source_offset: int = field(default=0, compare=False)
     encoded_size: int | None = field(default=None, compare=False)
+    # Identity of the expansion, zero-based iteration, and total iterations.
+    unroll_iteration: tuple[object, int, int] | None = field(default=None, compare=False)

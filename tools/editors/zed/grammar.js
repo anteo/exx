@@ -81,6 +81,7 @@ module.exports = grammar({
     loop_statement: $ => choice(
       seq(choice('while', 'repeat'), '(', $._expression, ')', $._body),
       seq('do', $.block, 'while', '(', $._expression, ')'),
+      seq('unroll', '(', field('count', $._expression), ')', $.block),
     ),
     keep_statement: $ => seq('keep', $.name_list, $.block),
     stack_statement: $ => seq('stack', '(', field('size', $._expression), ',',

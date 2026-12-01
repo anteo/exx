@@ -23,7 +23,7 @@ def _hoist_branch_loads(code):
                 or len(load.reads) != 1 or len(load.writes) != 1
                 or load.writes & guard.reads or load != code[alternate + 1]):
             continue
-        hoisted[index] = replace(load, source_offset=guard.source_offset)
+        hoisted[index] = replace(load, source_offset=guard.source_offset, unroll_iteration=guard.unroll_iteration)
         removed.update((index + 1, alternate + 1))
 
     result = []
@@ -83,10 +83,12 @@ def optimize(code, writable, outputs, clear_accumulator):
     while index < len(code):
         ins = code[index]
         if ins.mnemonic == "ld" and ins.operands == ("a", "0") and not flags & live_after[index]:
-            result.append(replace(clear_accumulator, source_offset=ins.source_offset))
+            result.append(replace(clear_accumulator, source_offset=ins.source_offset,
+                                  unroll_iteration=ins.unroll_iteration))
         elif ("A" in writable and index + 1 < len(code) and _indexed_zero_store(ins)
               and _indexed_zero_store(code[index + 1]) and not touched & live_after[index + 1]):
-            result.append(replace(clear_accumulator, source_offset=ins.source_offset))
+            result.append(replace(clear_accumulator, source_offset=ins.source_offset,
+                                  unroll_iteration=ins.unroll_iteration))
             for store in code[index:index + 2]:
                 result.append(replace(store, operands=(store.operands[0], "a"),
                                       reads=store.reads | {"A"}, encoded_size=3))

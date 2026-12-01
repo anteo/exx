@@ -12,6 +12,7 @@ class Z80Asm(Assembler):
     name = "z80asm"
     platforms = ("z80",)
     local_label_prefix = "@"
+    unroll_directives = ("REPT", "ENDR")
 
     def __init__(self):
         self.symbols = {}

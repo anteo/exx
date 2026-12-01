@@ -1029,6 +1029,33 @@ exx__example_1:
     djnz exx__example_1
 ```
 
+### Compile-time unrolling
+
+`unroll (count) { … }` expands a block at translation time. The count is a
+nonnegative integer expression known to EXX. Zero skips the block. Each
+copy gets its own local bindings and labels. Register, flag, and stack
+analysis follows the resulting instructions across copies. `break` exits
+the expansion, and `return` exits the procedure as usual.
+
+```exx
+unroll (7) {
+    *HL = A
+    ++HL
+}
+```
+
+```asm
+    DUP 7
+    ld (hl), a
+    inc hl
+    EDUP
+```
+
+SjASMPlus uses `DUP` and `EDUP` for matching copies, and z88dk-z80asm uses
+`REPT` and `ENDR`. The generic `asm` target emits separate instructions.
+Copies with labels, inline assembly, macro calls, or different instructions
+also appear separately. The expansion needs no counter or loop branch.
+
 ### Early loop exit
 
 `break` exits the innermost loop. Here a zero byte exits before either HL or B changes.

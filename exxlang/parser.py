@@ -403,7 +403,7 @@ class _Parser:
             return Stmt("goto", token.line, label.value)
         if token.value == "asm":
             return Stmt("asm", token.line, self._assembly())
-        if token.value in {"if", "while", "do", "repeat"}:
+        if token.value in {"if", "while", "do", "repeat", "unroll"}:
             return self._control()
         if token.value == "stack" and self.tokens[self.index + 1].value == "(":
             return self._stack_allocation()
@@ -472,6 +472,9 @@ class _Parser:
         if post_test:
             self._expect_statement_end()
             return Stmt(token.value, token.line, condition, body=body)
+        if token.value == "unroll":
+            self._skip_newlines()
+            return Stmt("unroll", token.line, condition, body=self._block())
         body = self._body()
         otherwise = ()
         if token.value == "if" and self._accept_after_newlines("else"):

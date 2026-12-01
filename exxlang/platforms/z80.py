@@ -751,9 +751,11 @@ def compact(code: list[Instruction], *, writable=frozenset(), outputs=frozenset(
         index += 1
         if instruction.mnemonic == "indirect_tail":
             *setup, jump = indirect_transfer(instruction.operands[0])
-            compacted.extend(replace(ins, source_offset=instruction.source_offset) for ins in setup)
+            compacted.extend(replace(ins, source_offset=instruction.source_offset,
+                                     unroll_iteration=instruction.unroll_iteration) for ins in setup)
             compacted.append(replace(jump, reads=instruction.reads, writes=instruction.writes,
-                                     source_offset=instruction.source_offset))
+                                     source_offset=instruction.source_offset,
+                                     unroll_iteration=instruction.unroll_iteration))
             continue
         if instruction.mnemonic == "load_word_hl":
             destination, = instruction.operands
@@ -762,7 +764,8 @@ def compact(code: list[Instruction], *, writable=frozenset(), outputs=frozenset(
             memory = Operand("mem", "HL", 8)
             sequence = (*_ld(low, memory), _inc_dec(pointer, "inc"),
                         *_ld(high, memory), _inc_dec(pointer, "dec"))
-            compacted.extend(replace(ins, source_offset=instruction.source_offset) for ins in sequence)
+            compacted.extend(replace(ins, source_offset=instruction.source_offset,
+                                     unroll_iteration=instruction.unroll_iteration) for ins in sequence)
             continue
         if instruction.mnemonic != "jp":
             compacted.append(instruction)

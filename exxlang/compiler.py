@@ -419,6 +419,7 @@ class Lowering:
         self.counter = 0
         self.position = proc.start
         self.loop_exits = []
+        self.unroll_iteration = None
         self.kept_words = []
         self.frame_active = False
         self.local_labels = {}
@@ -444,7 +445,8 @@ class Lowering:
                               and "keep_slot" not in effects)
             if writes_frame or replaces_frame:
                 raise ExxError(line, f"cannot modify active frame register {frame}")
-        self.steps.append(Step(replace(ins, source_offset=self.position), line, kills, **effects))
+        self.steps.append(Step(replace(ins, source_offset=self.position, unroll_iteration=self.unroll_iteration),
+                               line, kills, **effects))
 
     def read_alias(self, operand, line):
         if operand.alias is not None and operand.alias.resources:
@@ -473,7 +475,7 @@ class Lowering:
                 if stmt.value in self.local_labels:
                     raise ExxError(stmt.line, f"duplicate label {stmt.value}")
                 self.local_labels[stmt.value] = LocalLabel(self.label(), scope, keep_depth)
-            if stmt.body:
+            if stmt.body and stmt.kind != "unroll":
                 nested_depth = keep_depth
                 if stmt.kind == "keep":
                     nested_depth += len(stmt.value.args)
@@ -491,6 +493,31 @@ class Lowering:
             raise ExxError(stmt.line, f"goto {stmt.value} cannot enter a nested or sibling block")
         self.restore_kept(label.keep_depth, stmt.line)
         self.emit(self.cpu.jump(label.symbol), stmt.line)
+
+    def unroll(self, stmt):
+        operand = self.operand(stmt.value)
+        if operand.kind != "imm" or not operand.text.isdecimal():
+            raise ExxError(stmt.line, "unroll count must be a nonnegative compile-time integer")
+        count = int(operand.text)
+        if not count or not stmt.body:
+            return
+
+        outer_labels = self.local_labels
+        outer_iteration = self.unroll_iteration
+        expansion = object()
+        end = self.label()
+        depth = len(self.kept_words)
+        self.loop_exits.append((end, depth))
+        for iteration in range(count):
+            self.local_labels = outer_labels.copy()
+            self.collect_labels(stmt.body, self.scope, depth)
+            self.unroll_iteration = (expansion, iteration, count)
+            self.block(stmt.body)
+        self.local_labels = outer_labels
+        self.unroll_iteration = outer_iteration
+        self.loop_exits.pop()
+        self.position = stmt.end
+        self.mark(end, stmt.line)
 
     def field_operand(self, expr):
         path = []
@@ -1133,6 +1160,8 @@ class Lowering:
             end, depth = self.loop_exits[-1]
             self.restore_kept(depth, stmt.line)
             self.emit(self.cpu.jump(end), stmt.line)
+        elif stmt.kind == "unroll":
+            self.unroll(stmt)
         elif stmt.kind in ("while", "do", "repeat"):
             start, end = self.label(), self.label()
             self.mark(start, stmt.line)

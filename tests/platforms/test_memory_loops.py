@@ -169,3 +169,53 @@ class RepeatTests(unittest.TestCase):
         code = instructions("f(n → B, p → HL) clobbers(B, HL) {repeat (n) {" + body + "}}")
         self.assertIn(("djnz", ("exx__f_1_again",)), code)
         self.assertIn(("jp", ("exx__f_1",)), code)
+
+
+class UnrollTests(unittest.TestCase):
+    def test_constant_count_and_assembler_directives(self):
+        source = """const ROWS = 1 + 2
+HL fill(dst → HL, value → A) {
+    unroll (ROWS) {
+        *dst = value
+        ++dst
+    }
+}"""
+        module = compile_source(source)
+        self.assertEqual(emit(module, "asm").count("    ld (hl), a\n    inc hl\n"), 3)
+        for target, begin, end in (("sjasmplus", "DUP", "EDUP"), ("z80asm", "REPT", "ENDR")):
+            with self.subTest(target=target):
+                self.assertIn(f"    {begin} 3\n    ld (hl), a\n    inc hl\n    {end}\n", emit(module, target))
+
+    def test_zero_skips_body_and_runtime_or_negative_counts_are_rejected(self):
+        self.assertEqual(instructions("f() { unroll (0) { A = 42 } }"), [("ret", ())])
+        for count in ("-1", "B", "ASM_COUNT"):
+            with self.subTest(count=count), self.assertRaisesRegex(ExxError, "compile-time integer"):
+                instructions(f"f(n → B) {{ unroll ({count}) {{}} }}")
+
+    def test_register_flags_and_stack_flow_across_copies(self):
+        with self.assertRaisesRegex(ExxError, "A unavailable"):
+            compile_source("extern consume(value → A) clobbers(A)\n"
+                           "f(value → A) clobbers(A) { unroll (2) { consume(value) } }")
+        with self.assertRaisesRegex(ExxError, "Z unavailable"):
+            compile_source("extern change_flags() clobbers(F)\n"
+                           "f(ready → Z) clobbers(F) { unroll (2) { if (ready) change_flags() } }")
+        self.assertEqual(instructions("f(word → BC) { unroll (2) { push(word) } pop(BC); pop(BC) }"),
+                         [("push", ("bc",)), ("push", ("bc",)), ("pop", ("bc",)), ("pop", ("bc",)), ("ret", ())])
+        with self.assertRaisesRegex(ExxError, "unbalanced stack"):
+            instructions("f(word → BC) { unroll (2) { push(word) } pop(BC) }")
+
+    def test_local_labels_are_distinct_and_break_exits_the_expansion(self):
+        code = instructions("A f(value → A) clobbers(F) { unroll (2) {"
+                            "if (value) goto next; value = 1; next: } }")
+        labels = [args[0] for op, args in code if op == "label"]
+        self.assertEqual(len(set(labels)), 2)
+        code = instructions("A f(value → A, ready → Z) { unroll (2) { if (ready) break; value = 1 } }")
+        targets = [args[-1] for op, args in code if op == "jr"]
+        self.assertEqual(len(targets), 2)
+        self.assertEqual(len(set(targets)), 1)
+
+    def test_branch_size_accounts_for_all_copies(self):
+        code = emit(compile_source("f(ptr → HL, ready → Z) clobbers(HL) {"
+                                   "if (ready) goto done; unroll (128) { ++ptr }; done: }"), "sjasmplus")
+        self.assertIn("    jp z,", code)
+        self.assertIn("    DUP 128\n    inc hl\n    EDUP\n", code)
