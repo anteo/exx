@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.5.0
+
+### Features
+
+- (z80) support logical word right shifts
+- (layouts) support byte access to word fields
+- (z80) support counted accumulator rotations
+- (calls) support typed indirect calls
+- (calls) bind extern calls to assembler macros
+- (layouts) read packed bit fields
+- (flags) name arithmetic flag results
+- (control) unroll blocks at translation time
+- (flags) return conditions in Z and CF
+
+### Fixes
+
+- (z80) record the encoded size of RET
+
+### Tests
+
+- (z80) update unsupported word shift case
+
 ## v0.4.0
 
 ### Documentation
