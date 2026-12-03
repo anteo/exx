@@ -780,6 +780,47 @@ class Lowering:
         self.target_code(self.cpu.adjust_call_stack(self.cpu.stack_return_size - cursor), line)
         return count
 
+    def call_argument_location(self, arg):
+        target = arg.args[0] if arg.kind == "assign" else arg
+        if target.kind == "name" and target.value.split(".", 1)[0] not in self.stack_args:
+            return self.alias_operand(target.value, target.line) or self.cpu.register(target.value)
+        return None
+
+    def bind_call_arguments(self, expr, callee):
+        args = deque(expr.args)
+        params = deque(callee.params)
+        register_args = []
+        stack_fragments = []
+        while args and params:
+            arg, param = args.popleft(), params.popleft()
+            if param.register is None:
+                stack_fragments.extend(self.stack_fragments(arg, param.type_name, param.stack_offset))
+                continue
+
+            expected = self.cpu.register(param.register)
+            location = self.call_argument_location(arg)
+            if arg.kind == "assign" and location is not None:
+                high = self.cpu.register_half(param.register, "hi")
+                low = self.cpu.register_half(param.register, "lo")
+                if location in (high, low):
+                    other = low if location == high else high
+                    if not args or args[0].kind != "assign" or self.call_argument_location(args[0]) != other:
+                        raise ExxError(arg.line, f"{expr.value}: {param.name} expects {param.register}; "
+                                       f"assignment to {location.text} requires an adjacent assignment to {other.text}")
+                    register_args.extend(((arg, param, location), (args.popleft(), param, other)))
+                    continue
+
+            if location is not None and location != expected and params:
+                high = self.cpu.register_half(location.text, "hi")
+                low = self.cpu.register_half(location.text, "lo")
+                if high is not None and {param.register, params[0].register} == {high.text, low.text}:
+                    params.popleft()
+                    expected = location
+            register_args.append((arg, param, expected))
+        if args or params:
+            raise ExxError(expr.line, f"{expr.value} expects {len(callee.params)} arguments")
+        return register_args, stack_fragments
+
     def call(self, expr, targets=None, tail=False):
         alias = self.aliases.get(expr.value)
         signature = self.declarations.procedure_types.get(alias.type_name) if alias is not None else None
@@ -801,29 +842,21 @@ class Lowering:
         if callee is None:
             raise ExxError(expr.line, f"undeclared procedure {expr.value}")
         name = expr.value
-        if len(expr.args) != len(callee.params):
-            raise ExxError(expr.line, f"{name} expects {len(callee.params)} arguments")
-        register_args = []
-        stack_fragments = []
-        for arg, param in zip(expr.args, callee.params):
-            if param.register is None:
-                stack_fragments.extend(self.stack_fragments(arg, param.type_name, param.stack_offset))
-            else:
-                register_args.append((arg, param))
-        ready = parts(self.cpu, (param.register for arg, param in register_args
+        register_args, stack_fragments = self.bind_call_arguments(expr, callee)
+        ready = parts(self.cpu, (location.text for arg, _, location in register_args
                                 if arg.kind not in ("assign", "prefix_update")))
         if address is not None:
             ready |= self.cpu.resources(address.text)
         cleanup = self.prepare_stack_call(stack_fragments, ready, expr.line) if stack_fragments else 0
-        for arg, param in register_args:
+        for arg, param, expected in register_args:
             loc, _ = self.argument_value(arg, ready)
-            if loc != self.cpu.register(param.register):
-                raise ExxError(arg.line, f"{name}: {param.name} expects {param.register}, got {loc.text}")
+            if loc != expected:
+                raise ExxError(arg.line, f"{name}: {param.name} expects {expected.text}, got {loc.text}")
             if param.type_name:
                 layout = loc.alias.type_name if loc.alias is not None else self.layouts.get(loc.text)
                 if layout != param.type_name:
                     raise ExxError(arg.line, f"{param.name} requires layout {param.type_name}, got {layout or 'untyped register'}")
-            ready |= self.cpu.resources(param.register)
+            ready |= self.cpu.resources(expected.text)
         actual = ()
         if targets is not None:
             actual = tuple(self.operand(t, read_alias=False) for t in targets)

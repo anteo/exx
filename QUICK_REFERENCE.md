@@ -34,7 +34,10 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
   through the alias you intend to keep reading. Writing one byte preserves
   the pair alias, and `keep` restores the original aliases.
 - EXX checks call locations and clobbers. Prepare inputs explicitly, either
-  before the call or with `(register = expression)` in the argument list.
+  before the call or with `register = expression` in the argument list.
+  For `extern draw(mode → HL, pages → DE)`, use `draw(HL = 0, D = 5, E = 0)`
+  to fill DE byte by byte. For `extern pages(first → D, second → E)`, use
+  `pages(DE)` to pass both bytes together. These forms apply to BC, DE and HL.
 - Append `via MACRO` to an `extern` to emit `MACRO procedure_name` at a
   checked call site. `via MACRO(SYMBOL, 8)` supplies explicit assembler
   operands. `return callee(...)` calls the macro and then returns.

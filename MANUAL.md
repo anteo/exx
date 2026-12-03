@@ -82,6 +82,22 @@ read_page:
     ret
 ```
 
+At a call site, write `register = expression` directly in the argument list.
+A parameter in BC, DE or HL can be prepared with two adjacent assignments,
+one to each byte. Both assignments fill the same parameter and execute in
+the order written. A whole pair also supplies two adjacent parameters that
+use its two byte registers.
+
+```text
+extern set_display(mode → HL, pages → DE, windows → BC)
+extern set_windows(first → B, second → C)
+
+prepare() clobbers(HL, DE, BC) {
+    set_display(HL = 0, D = 5, E = 0, B = 1, C = 0xff)
+    set_windows(BC)
+}
+```
+
 ### Packed stack parameters
 
 A typed parameter without a register binding occupies a stack slot. EXX starts

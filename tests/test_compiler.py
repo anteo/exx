@@ -271,6 +271,47 @@ class CompilerTests(unittest.TestCase):
             ("ld", ("e", "d")), ("call", ("advance",)), ("ret", ()),
         ])
 
+    def test_inline_call_assignments_fill_register_pairs_byte_by_byte(self):
+        proc, = compile_text("""
+            extern display(mode → HL, pages → DE, windows → BC)
+            draw() clobbers(HL, DE, BC) {
+                display(HL = 0, D = 5, E = 0, C = 255, B = C)
+            }
+        """)
+        self.assertEqual(instructions(proc), [
+            ("ld", ("hl", "0")), ("ld", ("d", "5")), ("ld", ("e", "0")),
+            ("ld", ("c", "255")), ("ld", ("b", "c")),
+            ("call", ("display",)), ("ret", ()),
+        ])
+
+    def test_register_pair_supplies_two_adjacent_byte_parameters(self):
+        proc, = compile_text("""
+            extern display(page0 → D, page1 → E, windows → BC, mode → HL)
+            draw(pages → DE, mode → HL) clobbers(BC) {
+                display(pages, B = 1, C = 255, mode)
+            }
+        """)
+        self.assertEqual(instructions(proc), [
+            ("ld", ("b", "1")), ("ld", ("c", "255")),
+            ("call", ("display",)), ("ret", ()),
+        ])
+
+    def test_call_pair_preparation_requires_both_bytes_and_preserves_ready_bytes(self):
+        for arguments, diagnostic in (
+            ("D = 1", "requires an adjacent assignment to E"),
+            ("D = 1, D = 2", "requires an adjacent assignment to E"),
+            ("D = 1, E = ++D", "argument preparation overwrites a register argument: D"),
+        ):
+            with self.subTest(arguments=arguments), self.assertRaisesRegex(ExxError, diagnostic):
+                compile_text(f"extern draw(pages → DE)\nf() clobbers(DE, F) {{ draw({arguments}) }}")
+
+    def test_packed_register_argument_is_protected_from_other_loads(self):
+        with self.assertRaisesRegex(ExxError, "argument preparation overwrites a register argument: E"):
+            compile_text("""
+                extern display(mode → A, page0 → D, page1 → E)
+                draw(pages → DE) clobbers(A, E, F) { display(A = ++E, pages) }
+            """)
+
     def test_input_register_and_flag_are_separate_locations(self):
         procedure, = compile_text("""
             (C, CF) example(byte → C, carry → CF) {

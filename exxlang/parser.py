@@ -590,7 +590,12 @@ class _Parser:
                 self._declaration_entries(member)
                 return Expr("struct", name, tuple(members), token.line)
             self.index = start
-        return self._expression()
+        value = self._expression()
+        if self._accept("="):
+            if value.kind != "name":
+                raise ExxError(value.line, "an argument assignment requires a register name")
+            return Expr("assign", "=", (value, self._expression()), value.line)
+        return value
 
     def _list_tail(self, item=None):
         item = item or self._expression
