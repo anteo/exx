@@ -81,7 +81,9 @@ else
     current=$("$bump_my_version" show --config-file "$bump_config" current_version)
     [ "$(read_version < "$version_file")" = "$current" ] || fail 'The EXX version and bump configuration differ.'
 
-    "$git_cliff" --config tools/versioning/cliff.toml --use-branch-tags --tag "$tag" --output "$release_log"
+    cp "$changelog" "$release_log"
+    "$git_cliff" --config tools/versioning/cliff.toml --use-branch-tags \
+        --unreleased --tag "$tag" --prepend "$release_log"
     grep -Fxq "## $tag" "$release_log" || fail "No changelog section was generated for $tag."
     restore=yes
     if [ "$version" != "$current" ]; then
@@ -113,11 +115,12 @@ if published=$("$github_cli" release view "$tag" --repo "$repository" --json isD
     printf '%s\n' "$published"
 else
     tagged_changelog=$(git show "$commit:$changelog")
+    manual_base="$repository/blob/$tag/"
     notes=$(printf '%s\n' "$tagged_changelog" | awk -v heading="## $tag" '
         $0 == heading { in_release = 1; next }
         in_release && /^## / { exit }
         in_release { print }
-    ')
+    ' | sed -E "s|(\]\()(\./)?(MANUAL(\.ru)?\.md[#)])|\1${manual_base}\3|g")
     {
         if [ -n "$notes" ]; then
             printf '%s\n\n' "$notes"

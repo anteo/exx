@@ -8,12 +8,12 @@
 
 ### Features
 
-- (calls) support inline register pair arguments
-- (calls) support default register arguments
-- (keep) support user-defined guards
-- (keep) support stack buffers in guards
-- (abi) allow clobbers(any)
-- (calls) support checked calls and error handlers
+- (calls) support inline register pair arguments · [Register parameters](MANUAL.md#register-parameters)
+- (calls) support default register arguments · [Default arguments](MANUAL.md#default-arguments)
+- (keep) support user-defined guards · [User-defined saves](MANUAL.md#user-defined-saves)
+- (keep) support stack buffers in guards · [Stack buffers shared by `save` and `restore`](MANUAL.md#stack-buffers-shared-by-save-and-restore)
+- (abi) allow clobbers(any) · [Register ABI](MANUAL.md#register-abi)
+- (calls) support checked calls and error handlers · [Checked calls with `try`](MANUAL.md#checked-calls-1)
 
 ### Fixes
 
@@ -25,15 +25,15 @@
 
 ### Features
 
-- (z80) support logical word right shifts
-- (layouts) support byte access to word fields
-- (z80) support counted accumulator rotations
-- (calls) support typed indirect calls
-- (calls) bind extern calls to assembler macros
-- (layouts) read packed bit fields
-- (flags) name arithmetic flag results
-- (control) unroll blocks at translation time
-- (flags) return conditions in Z and CF
+- (z80) support logical word right shifts · [Logical word right shift](MANUAL.md#logical-word-right-shift)
+- (layouts) support byte access to word fields · [Bytes of a word field](MANUAL.md#bytes-of-a-word-field)
+- (z80) support counted accumulator rotations · [Single-byte accumulator rotations](MANUAL.md#single-byte-accumulator-rotations)
+- (calls) support typed indirect calls · [Indirect calls](MANUAL.md#indirect-calls)
+- (calls) bind extern calls to assembler macros · [Calls through assembler macros](MANUAL.md#calls-through-assembler-macros)
+- (layouts) read packed bit fields · [Packed bit fields](MANUAL.md#packed-bit-fields)
+- (flags) name arithmetic flag results · [Explicit arithmetic flags](MANUAL.md#explicit-arithmetic-flags)
+- (control) unroll blocks at translation time · [Compile-time unrolling](MANUAL.md#compile-time-unrolling)
+- (flags) return conditions in Z and CF · [Returning a condition in Z or CF](MANUAL.md#returning-a-condition-in-z-or-cf)
 
 ### Fixes
 
@@ -52,18 +52,18 @@
 
 ### Features
 
-- (syntax) **Breaking.** spell shadow register pairs with apostrophes
+- (syntax) **Breaking.** spell shadow register pairs with apostrophes · [Shadow registers](MANUAL.md#shadow-registers)
 - (build) generate Make dependencies for ABI imports
-- (abi) support optional procedure results
-- (abi) support typed register aliases
-- (abi) detect stale register aliases
-- (z80) add accumulator rotates and unary operations
-- (z80) allow incrementing and decrementing memory bytes
-- (z80) support word loads through HL and byte widening
-- (stack) add scoped stack buffers
-- (z80) support decimal adjust instruction
-- (aliases) support explicit register relocation
-- (z80) support power-of-two multiplication
+- (abi) support optional procedure results · [Optional results](MANUAL.md#optional-results)
+- (abi) support typed register aliases · [Typed register aliases](MANUAL.md#typed-register-aliases)
+- (abi) detect stale register aliases · [Register aliases after a write](MANUAL.md#register-aliases-after-a-write)
+- (z80) add accumulator rotates and unary operations · [Single-byte accumulator rotations](MANUAL.md#single-byte-accumulator-rotations) · [Carry inversion](MANUAL.md#carry-inversion) · [Accumulator negation](MANUAL.md#accumulator-negation)
+- (z80) allow incrementing and decrementing memory bytes · [Incrementing or decrementing a memory byte](MANUAL.md#incrementing-or-decrementing-a-memory-byte)
+- (z80) support word loads through HL and byte widening · [Word loads through HL](MANUAL.md#word-loads-through-hl) · [Zero extension](MANUAL.md#zero-extension-from-byte-to-word)
+- (stack) add scoped stack buffers · [Local stack buffers](MANUAL.md#local-stack-buffers)
+- (z80) support decimal adjust instruction · [Decimal adjustment](MANUAL.md#decimal-adjustment)
+- (aliases) support explicit register relocation · [Moving a register alias](MANUAL.md#moving-a-register-alias)
+- (z80) support power-of-two multiplication · [Multiplication by a power of two](MANUAL.md#multiplication-by-a-power-of-two)
 
 ### Fixes
 

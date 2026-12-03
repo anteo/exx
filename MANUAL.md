@@ -5,16 +5,142 @@
 [EXX overview](README.md)
 [Quick reference for coding agents](QUICK_REFERENCE.md)
 
-## Reading the examples
+## Contents
+
+- [1. Reading the examples](#reading-the-examples)
+- [2. Procedures and registers](#procedures-and-registers)
+  - [2.1 Register ABI](#register-abi)
+  - [2.2 Source comments](#source-comments)
+  - [2.3 Register parameters](#register-parameters)
+    - [2.3.1 Default arguments](#default-arguments)
+  - [2.4 Packed stack parameters](#packed-stack-parameters)
+  - [2.5 Explicit stack slots](#explicit-stack-slots)
+  - [2.6 Stack frames](#stack-frames)
+  - [2.7 Calling with stack arguments](#calling-with-stack-arguments)
+  - [2.8 Passing a structure by value](#passing-a-structure-by-value)
+  - [2.9 Sizes of structures passed on the stack](#sizes-of-structures-passed-on-the-stack)
+  - [2.10 Grouped layouts](#grouped-layouts)
+  - [2.11 Grouped field types](#grouped-field-types)
+  - [2.12 EXX structures](#exx-structures)
+  - [2.13 Local register aliases](#local-register-aliases)
+  - [2.14 Moving a register alias](#moving-a-register-alias)
+  - [2.15 Register aliases after a write](#register-aliases-after-a-write)
+  - [2.16 Typed register aliases](#typed-register-aliases)
+  - [2.17 Register-pair bytes](#register-pair-bytes)
+  - [2.18 Checking call arguments](#checked-calls)
+  - [2.19 Multiple return values](#multiple-return-values)
+  - [2.20 Returning a condition in Z or CF](#returning-a-condition-in-z-or-cf)
+  - [2.21 Returning values already in registers](#returning-values-already-in-registers)
+  - [2.22 Returning at the end of a procedure](#returning-at-the-end-of-a-procedure)
+  - [2.23 Optional results](#optional-results)
+  - [2.24 Capturing call results](#capturing-call-results)
+  - [2.25 Explicit arithmetic flags](#explicit-arithmetic-flags)
+  - [2.26 Tail calls](#tail-calls)
+  - [2.27 Indirect calls](#indirect-calls)
+  - [2.28 Calls through assembler macros](#calls-through-assembler-macros)
+  - [2.29 Checked calls with `try`](#checked-calls-1)
+  - [2.30 Conditional calls](#conditional-calls)
+  - [2.31 Conditional tail calls](#conditional-tail-calls)
+  - [2.32 Clobber declarations](#clobber-declarations)
+  - [2.33 Importing ABI declarations](#importing-abi-declarations)
+  - [2.34 Definite assignment](#definite-assignment)
+- [3. Conditions and loops](#conditions-and-loops)
+  - [3.1 Flag tests](#flag-tests)
+  - [3.2 Accumulator tests](#accumulator-tests)
+  - [3.3 Unsigned comparisons](#unsigned-comparisons)
+  - [3.4 Assignment in a condition](#assignment-in-a-condition)
+  - [3.5 Short-circuit conditions](#short-circuit-conditions)
+  - [3.6 Conditional branching](#conditional-branching)
+  - [3.7 Pre-test loops](#pre-test-loops)
+  - [3.8 Post-test loops](#post-test-loops)
+  - [3.9 Counted loops](#counted-loops)
+  - [3.10 Compile-time unrolling](#compile-time-unrolling)
+  - [3.11 Early loop exit](#early-loop-exit)
+  - [3.12 Local labels and goto](#local-labels-and-goto)
+- [4. Memory and symbols](#memory-and-symbols)
+  - [4.1 Byte pointers](#byte-pointers)
+  - [4.2 Word loads through HL](#word-loads-through-hl)
+  - [4.3 Indexed bytes](#indexed-bytes)
+  - [4.4 Incrementing or decrementing a memory byte](#incrementing-or-decrementing-a-memory-byte)
+  - [4.5 Typed structure fields](#typed-structure-fields)
+  - [4.6 Word fields](#word-fields)
+  - [4.7 Packed bit fields](#packed-bit-fields)
+  - [4.8 Embedded structure fields](#embedded-structure-fields)
+  - [4.9 Bytes of a word field](#bytes-of-a-word-field)
+  - [4.10 External data addresses](#external-data-addresses)
+  - [4.11 Static data definitions](#static-data-definitions)
+  - [4.12 Typed external data](#typed-external-data)
+  - [4.13 Assembler constants](#assembler-constants)
+  - [4.14 Constants declared in EXX](#constants-declared-in-exx)
+  - [4.15 Assembly origin](#assembly-origin)
+- [5. Arithmetic and bits](#arithmetic-and-bits)
+  - [5.1 Integer literals](#integer-literals)
+  - [5.2 Accumulator arithmetic](#accumulator-arithmetic)
+  - [5.3 Prefix increment](#prefix-increment)
+  - [5.4 Prefix decrement](#prefix-decrement)
+  - [5.5 Postfix increment](#postfix-increment)
+  - [5.6 Postfix decrement](#postfix-decrement)
+  - [5.7 Assignment in arithmetic](#assignment-in-arithmetic)
+  - [5.8 Zero extension from byte to word](#zero-extension-from-byte-to-word)
+  - [5.9 Register-pair arithmetic](#register-pair-arithmetic)
+  - [5.10 Register-pair copies](#register-pair-copies)
+  - [5.11 Register-pair subtraction](#register-pair-subtraction)
+  - [5.12 Register-pair zero tests](#register-pair-zero-tests)
+  - [5.13 Bit tests](#bit-tests)
+  - [5.14 Bit writes](#bit-writes)
+  - [5.15 AND masks](#and-masks)
+  - [5.16 OR masks](#or-masks)
+  - [5.17 Exclusive OR](#exclusive-or)
+  - [5.18 Byte complement](#byte-complement)
+  - [5.19 Accumulator negation](#accumulator-negation)
+  - [5.20 Logical byte shifts](#logical-byte-shifts)
+  - [5.21 Arithmetic right shift](#arithmetic-right-shift)
+  - [5.22 Word left shift](#word-left-shift)
+  - [5.23 Logical word right shift](#logical-word-right-shift)
+  - [5.24 Multiplication by a power of two](#multiplication-by-a-power-of-two)
+  - [5.25 Circular rotations](#circular-rotations)
+  - [5.26 Rotations through carry](#rotations-through-carry)
+  - [5.27 Single-byte accumulator rotations](#single-byte-accumulator-rotations)
+  - [5.28 Carry inversion](#carry-inversion)
+  - [5.29 Addition with carry](#addition-with-carry)
+  - [5.30 Subtraction with borrow](#subtraction-with-borrow)
+  - [5.31 Decimal adjustment](#decimal-adjustment)
+- [6. Stack and register banks](#stack-and-register-banks)
+  - [6.1 Scoped register saves](#scoped-register-saves)
+  - [6.2 User-defined saves](#user-defined-saves)
+    - [6.2.1 Stack buffers shared by `save` and `restore`](#stack-buffers-shared-by-save-and-restore)
+  - [6.3 Local stack buffers](#local-stack-buffers)
+  - [6.4 Stack saves](#stack-saves)
+  - [6.5 Register-pair exchange](#register-pair-exchange)
+  - [6.6 Exchange with the stack](#exchange-with-the-stack)
+  - [6.7 Shadow registers](#shadow-registers)
+- [7. Ports and block operations](#ports-and-block-operations)
+  - [7.1 Port input](#port-input)
+  - [7.2 Port output](#port-output)
+  - [7.3 Block copy](#block-copy)
+  - [7.4 Block search](#block-search)
+  - [7.5 Block input](#block-input)
+  - [7.6 Block output](#block-output)
+- [8. Assembly blocks](#assembly-blocks)
+  - [8.1 File-scope assembly](#file-scope-assembly)
+  - [8.2 Inline assembly with a register contract](#inline-assembly-with-a-register-contract)
+
+<a name="reading-the-examples"></a>
+
+## 1. Reading the examples
 
 Each EXX example is followed by output from the `asm` target unless another target is named.
 For procedure-body fragments, the listing shows the corresponding instructions and branch
 labels. The enclosing procedure’s entry label and implicit final `ret` are omitted.
 In these fragments `session` is a `VID_SESSION` pointer in IX and `packet` is a `PACKET` pointer in IY.
 
-## Procedures and registers
+<a name="procedures-and-registers"></a>
 
-### Register ABI
+## 2. Procedures and registers
+
+<a name="register-abi"></a>
+
+### 2.1 Register ABI
 
 Write the result before the procedure name in definitions and `extern`
 declarations. Use a register or flag name for one result, as in `A read_byte()`,
@@ -51,7 +177,9 @@ The arguments already occupy B and IX. The call and the error check compile to
 `call video_stack_safe` and `ret c`. The success return uses `xor a`,
 `inc a`, `ret`, yielding A=1 and a clear carry.
 
-### Source comments
+<a name="source-comments"></a>
+
+### 2.2 Source comments
 
 All targets copy `//` and `/* … */` comments into the assembly as semicolon-prefixed lines.
 Procedure descriptions appear above their labels. A comment on a statement that emits no
@@ -73,7 +201,9 @@ read_page:
     ret
 ```
 
-### Register parameters
+<a name="register-parameters"></a>
+
+### 2.3 Register parameters
 
 An arrow binds a parameter name to the register that holds it on entry. Here `page` already occupies E.
 
@@ -103,7 +233,9 @@ prepare() clobbers(HL, DE, BC) {
 }
 ```
 
-#### Default arguments
+<a name="default-arguments"></a>
+
+#### 2.3.1 Default arguments
 
 Write `name → REG = constant` for a trailing parameter in an untyped data
 register. The value must be a compile-time integer that fits the register.
@@ -125,7 +257,9 @@ declared in a procedure definition, an `extern` or a shared `.abi` file.
 Declarations of the same procedure share their defaults and must agree on
 any default they both specify.
 
-### Packed stack parameters
+<a name="packed-stack-parameters"></a>
+
+### 2.4 Packed stack parameters
 
 A typed parameter without a register binding occupies a stack slot. EXX starts
 at offset 2 from SP on entry, just past the return address. It lays out stack
@@ -150,7 +284,9 @@ read_character:
     ret
 ```
 
-### Explicit stack slots
+<a name="explicit-stack-slots"></a>
+
+### 2.5 Explicit stack slots
 
 `name: type → stack[n]` sets the byte offset from entry SP. Offsets 0 and 1 hold
 the return address. Slots must be disjoint. An implicit slot starts after all
@@ -176,7 +312,9 @@ read_length:
     ret
 ```
 
-### Stack frames
+<a name="stack-frames"></a>
+
+### 2.6 Stack frames
 
 `frame(IX)` or `frame(IY)` follows the parameter list and precedes
 `clobbers(...)`. The selected register points to its saved caller value.
@@ -210,7 +348,9 @@ register must be preserved by the procedure's ABI. A definition with unused
 stack parameters can omit the frame. Stack parameters are read-only. The
 caller removes the argument bytes after the return.
 
-### Calling with stack arguments
+<a name="calling-with-stack-arguments"></a>
+
+### 2.7 Calling with stack arguments
 
 Write arguments in the order of the callee's signature. EXX lays the stack
 arguments out by their declared offsets and evaluates them from the highest
@@ -247,7 +387,9 @@ The generated call removes its outgoing bytes with `inc sp`, preserving the
 returned registers and flags. `return callee(...)` with stack arguments emits
 the call, cleanup and return in that order.
 
-### Passing a structure by value
+<a name="passing-a-structure-by-value"></a>
+
+### 2.8 Passing a structure by value
 
 Use `TYPE { field: value, … }` for a stack parameter whose layout is defined
 by `struct`. Name every field once. Separate fields with newlines, commas,
@@ -284,7 +426,9 @@ word. The two pushes carry `page1, x` and `mode, page0` respectively. An
 assembler-owned layout declared with `layout` and `field` can be read in a
 callee. Use an `asm` block to pass it by value when EXX lacks its field offsets.
 
-### Sizes of structures passed on the stack
+<a name="sizes-of-structures-passed-on-the-stack"></a>
+
+### 2.9 Sizes of structures passed on the stack
 
 `layout NAME: size` gives EXX the byte size it needs to place a by-value
 argument on the stack. `field` declares the type of a member selected with a
@@ -319,7 +463,9 @@ read_page:
     ret
 ```
 
-### Grouped layouts
+<a name="grouped-layouts"></a>
+
+### 2.10 Grouped layouts
 
 Use `layout { … }` to declare several ASM-owned sizes. A size declaration
 can include the types of the fields used by EXX. The assembler still supplies
@@ -342,7 +488,9 @@ read_address:
     ret
 ```
 
-### Grouped field types
+<a name="grouped-field-types"></a>
+
+### 2.11 Grouped field types
 
 `field LAYOUT { … }` describes several members without repeating the layout
 name. An outer `field { … }` accepts both grouped and qualified entries.
@@ -364,7 +512,9 @@ read_page:
     ret
 ```
 
-### EXX structures
+<a name="exx-structures"></a>
+
+### 2.12 EXX structures
 
 `struct` lays out `u8`, little-endian `u16` and other sized types in declaration
 order without padding. A sized ASM-owned layout can be embedded as an opaque
@@ -400,7 +550,9 @@ Use dotted field names in sjasmplus and underscore-separated names in
 z88dk-z80asm. For the portable `asm` target, EXX uses numeric offsets in its
 own instructions. See [sharing structures with ASM](README.md#sharing-structures-with-asm).
 
-### Local register aliases
+<a name="local-register-aliases"></a>
+
+### 2.13 Local register aliases
 
 A local binding gives one register or a tuple of registers a name. Reading an alias reads the
 register’s current value. The name is visible from its declaration through
@@ -416,7 +568,9 @@ cursor += 1
     inc hl
 ```
 
-### Moving a register alias
+<a name="moving-a-register-alias"></a>
+
+### 2.14 Moving a register alias
 
 `REGISTER ← name` copies the value of an existing register alias to a
 physical register of the same width using an EXX register assignment. From
@@ -442,7 +596,9 @@ stale on paths that execute the move. The enclosing block still refers to
 its own binding, which can be read when every reaching path has preserved
 or restored it through `keep`.
 
-### Register aliases after a write
+<a name="register-aliases-after-a-write"></a>
+
+### 2.15 Register aliases after a write
 
 A register alias remains readable while the register holds a value for that
 name. A write through the physical register or another alias replaces the
@@ -470,7 +626,9 @@ restores the names associated with the saved value. Updating one byte of a
 pair preserves the pair alias, so `++column` with `column → C` updates
 `cursor → BC` in place. Flag aliases follow the current flag value.
 
-### Typed register aliases
+<a name="typed-register-aliases"></a>
+
+### 2.16 Typed register aliases
 
 Use `name: Layout → IX` or `name: Layout → IY` to give an alias a structure
 layout. The declaration emits no instructions. Use the alias to select fields
@@ -503,7 +661,9 @@ read_video:
     ret
 ```
 
-### Register-pair bytes
+<a name="register-pair-bytes"></a>
+
+### 2.17 Register-pair bytes
 
 An alias for BC, DE or HL exposes its low byte as `.lo` and its high byte as
 `.hi`. These operands read and write the underlying byte registers. The same
@@ -526,7 +686,9 @@ copy_high:
 A stack structure can still contain fields named `lo` or `hi`. For example,
 `surface.lo` reads the field when `surface` is passed by value on the stack.
 
-### Checked calls
+<a name="checked-calls"></a>
+
+### 2.18 Checked calls
 
 EXX checks the number and location of arguments. This caller explicitly moves D into the
 required register E.
@@ -546,7 +708,9 @@ select_from_d:
     ret
 ```
 
-### Multiple return values
+<a name="multiple-return-values"></a>
+
+### 2.19 Multiple return values
 
 Return values in signature order. Here CF keeps its current value and A receives 5. A
 permutation that needs a temporary register requires explicit moves.
@@ -561,7 +725,9 @@ status:
     ret
 ```
 
-### Returning a condition in Z or CF
+<a name="returning-a-condition-in-z-or-cf"></a>
+
+### 2.20 Returning a condition in Z or CF
 
 A procedure with the sole result `Z` or `CF` can return a condition using
 the same expressions as `if`. The flag is set when the condition is true.
@@ -582,7 +748,9 @@ CF below_limit(value → A) clobbers(F) {
 Both examples use `cp` and `ret`. The first returns the equality flag and
 the second returns the unsigned borrow flag.
 
-### Returning values already in registers
+<a name="returning-values-already-in-registers"></a>
+
+### 2.21 Returning values already in registers
 
 `return` by itself returns the current values in the registers and flags named
 in the procedure signature. EXX checks that every required result is available
@@ -597,7 +765,9 @@ relay:
     ret
 ```
 
-### Returning at the end of a procedure
+<a name="returning-at-the-end-of-a-procedure"></a>
+
+### 2.22 Returning at the end of a procedure
 
 Reaching the closing `}` returns the current values in the declared result
 registers and flags. EXX checks that the required results are available on every path
@@ -615,7 +785,9 @@ read_byte:
     ret
 ```
 
-### Optional results
+<a name="optional-results"></a>
+
+### 2.23 Optional results
 
 Add `?` to a result location in a definition or an `extern` declaration when
 its value can be undefined on some exits. EXX requires only the unmarked
@@ -639,7 +811,9 @@ read_status:
     ret
 ```
 
-### Capturing call results
+<a name="capturing-call-results"></a>
+
+### 2.24 Capturing call results
 
 List all result locations in declaration order. Include optional locations without
 their markers, as in `(CF, A) = read_status(CF)`. Document when each optional
@@ -659,7 +833,9 @@ inspect:
     ret
 ```
 
-### Explicit arithmetic flags
+<a name="explicit-arithmetic-flags"></a>
+
+### 2.25 Explicit arithmetic flags
 
 The left side of an arithmetic or bitwise assignment can name a data
 register followed by the flags expected from the operation. For example,
@@ -692,7 +868,9 @@ a call that returns a new CF. A call that preserves CF preserves the alias.
 Restoring AF with `keep(AF)` restores the saved alias with it. Reading
 the physical name `CF` uses its current value.
 
-### Tail calls
+<a name="tail-calls"></a>
+
+### 2.26 Tail calls
 
 Returning a register-only call with a matching result ABI transfers control to
 the target. EXX omits the jump when that procedure immediately follows in the
@@ -709,7 +887,9 @@ fetch:
     jp read_byte
 ```
 
-### Indirect calls
+<a name="indirect-calls"></a>
+
+### 2.27 Indirect calls
 
 `type` declares a procedure pointer's register ABI and can be shared in an
 ABI file. Bind the pointer to BC, DE, HL, IX or IY as a parameter or local
@@ -750,7 +930,9 @@ results and clobbers apply. EXX also keeps the address live through argument
 preparation and tail-call register restoration. The target can use the
 address register as a result or clobber once control has transferred.
 
-### Calls through assembler macros
+<a name="calls-through-assembler-macros"></a>
+
+### 2.28 Calls through assembler macros
 
 Add `via MACRO` after the register contract of an `extern`. EXX emits
 `MACRO procedure_name` at each call site. With `via MACRO(operand, ...)`,
@@ -794,7 +976,9 @@ declared ABI and return to the following instruction. In
 procedure's return sequence. Branches spanning the expansion use the
 long form because its size is unknown.
 
-### Checked calls
+<a name="checked-calls-1"></a>
+
+### 2.29 Checked calls
 
 `try(CF, A)` selects calls that guarantee both `CF` and `A` in their ABI.
 Additional results are allowed. A selected call that sets `CF` triggers
@@ -834,7 +1018,9 @@ try(CF, A) read_config(config) else return u16(A)
 
 [Complete example](examples/checked_calls.exx)
 
-### Conditional calls
+<a name="conditional-calls"></a>
+
+### 2.30 Conditional calls
 
 When a branch only calls a procedure, EXX can emit a conditional `call`.
 Register results and clobbers apply on the path that makes the call.
@@ -850,7 +1036,9 @@ refresh:
     ret
 ```
 
-### Conditional tail calls
+<a name="conditional-tail-calls"></a>
+
+### 2.31 Conditional tail calls
 
 When the call can be made with the current register and stack state, EXX
 can fold a guarded tail call into a conditional jump. A nearby procedure
@@ -871,7 +1059,9 @@ fetch:
     ret
 ```
 
-### Clobber declarations
+<a name="clobber-declarations"></a>
+
+### 2.32 Clobber declarations
 
 `clobbers` permits changes visible to the caller. A result keeps its declared guarantee
 even if its register also appears in `clobbers`. F covers the six documented flags. AF, BC, DE and HL
@@ -883,7 +1073,9 @@ extern (CF, A) probe() clobbers(HL, F)
 
 An `extern` declaration emits no instructions. Calling `probe` from a `z80asm` module adds `EXTERN probe` to its header.
 
-### Importing ABI declarations
+<a name="importing-abi-declarations"></a>
+
+### 2.33 Importing ABI declarations
 
 Use `use "path.abi"` at file scope in an EXX source or ABI file. A relative
 path starts at the directory of the file containing the `use`. The same ABI
@@ -920,7 +1112,9 @@ An ABI file can contain `extern` procedure and data declarations, `struct`,
 `layout`, `field`, `const`, and `use`. Assemble or link the implementation
 separately. The `use` directive itself emits no assembler `INCLUDE`.
 
-### Definite assignment
+<a name="definite-assignment"></a>
+
+### 2.34 Definite assignment
 
 A read requires a value on every incoming path, including loop back edges. After `work()` the
 caller must initialize D before returning DE.
@@ -941,9 +1135,13 @@ reset_high:
     ret
 ```
 
-## Conditions and loops
+<a name="conditions-and-loops"></a>
 
-### Flag tests
+## 3. Conditions and loops
+
+<a name="flag-tests"></a>
+
+### 3.1 Flag tests
 
 `if (CF)` and `if (Z)` read the current flag. Immediately after a call this tests the flag
 supplied by the callee.
@@ -962,7 +1160,9 @@ return (0, 1)
     ret
 ```
 
-### Accumulator tests
+<a name="accumulator-tests"></a>
+
+### 3.2 Accumulator tests
 
 `if (A)` tests for a nonzero byte and `if (!A)` tests for zero. Both emit `or a`, which updates F.
 
@@ -978,7 +1178,9 @@ return 1
     ret
 ```
 
-### Unsigned comparisons
+<a name="unsigned-comparisons"></a>
+
+### 3.3 Unsigned comparisons
 
 Compare bytes with A as one operand. `else` selects the other branch. The comparison updates flags.
 
@@ -994,7 +1196,9 @@ else return C
     ret
 ```
 
-### Assignment in a condition
+<a name="assignment-in-a-condition"></a>
+
+### 3.4 Assignment in a condition
 
 Parenthesize the assignment to load a register exactly where its value is tested. The
 destination may be a register alias.
@@ -1015,7 +1219,9 @@ exx__example_1:
     ret
 ```
 
-### Short-circuit conditions
+<a name="short-circuit-conditions"></a>
+
+### 3.5 Short-circuit conditions
 
 `&&` and `||` evaluate the right operand only when needed. Here A receives the field value only
 on the path where Z is set.
@@ -1035,7 +1241,9 @@ exx__example_1:
     ret
 ```
 
-### Conditional branching
+<a name="conditional-branching"></a>
+
+### 3.6 Conditional branching
 
 `if` executes its body when the condition is true. In this example the body
 returns 1 when Z is set. Execution continues after the body when Z is clear.
@@ -1057,7 +1265,9 @@ exx__choose_1:
     ret
 ```
 
-### Pre-test loops
+<a name="pre-test-loops"></a>
+
+### 3.7 Pre-test loops
 
 `while` tests before each iteration. A zero in A skips this loop entirely.
 
@@ -1078,7 +1288,9 @@ exx__example_1:
 exx__example_2:
 ```
 
-### Post-test loops
+<a name="post-test-loops"></a>
+
+### 3.8 Post-test loops
 
 `do { … } while (condition)` executes the body once before testing. The
 condition can use flags produced at the end of the body. Here each iteration
@@ -1109,7 +1321,9 @@ exx__tab_1:
     ret
 ```
 
-### Counted loops
+<a name="counted-loops"></a>
+
+### 3.9 Counted loops
 
 `repeat` runs the body, then decrements B using `djnz`, preserving flags for the loop test. An
 initial zero gives 256 iterations if the body leaves B alone. If the loop head is out of
@@ -1133,7 +1347,9 @@ exx__example_1:
     djnz exx__example_1
 ```
 
-### Compile-time unrolling
+<a name="compile-time-unrolling"></a>
+
+### 3.10 Compile-time unrolling
 
 `unroll (count) { … }` expands a block at translation time. The count is a
 nonnegative integer expression known to EXX. Zero skips the block. Each
@@ -1160,7 +1376,9 @@ SjASMPlus uses `DUP` and `EDUP` for matching copies, and z88dk-z80asm uses
 Copies with labels, inline assembly, macro calls, or different instructions
 also appear separately. The expansion needs no counter or loop branch.
 
-### Early loop exit
+<a name="early-loop-exit"></a>
+
+### 3.11 Early loop exit
 
 `break` exits the innermost loop. Here a zero byte exits before either HL or B changes.
 
@@ -1181,7 +1399,9 @@ exx__example_1:
 exx__example_2:
 ```
 
-### Local labels and goto
+<a name="local-labels-and-goto"></a>
+
+### 3.12 Local labels and goto
 
 Use a label and `goto` for a shared exit or a local back edge. A jump can
 stay in its block or go to an enclosing block in the same procedure.
@@ -1212,9 +1432,13 @@ exx__fallback_1:
     ret
 ```
 
-## Memory and symbols
+<a name="memory-and-symbols"></a>
 
-### Byte pointers
+## 4. Memory and symbols
+
+<a name="byte-pointers"></a>
+
+### 4.1 Byte pointers
 
 `*ptr` accesses the byte addressed by BC, DE, HL, IX or IY. Transfers through BC and DE require
 A. This copy emits `ld a,(de)` followed by `ld (hl),a`.
@@ -1230,7 +1454,9 @@ A = *src
     ld (hl), a
 ```
 
-### Word loads through HL
+<a name="word-loads-through-hl"></a>
+
+### 4.2 Word loads through HL
 
 `BC = *ptr` or `DE = *ptr` reads two consecutive bytes through a pointer
 in HL, low byte first. The load preserves HL and all flags.
@@ -1248,7 +1474,9 @@ load_word:
     ret
 ```
 
-### Indexed bytes
+<a name="indexed-bytes"></a>
+
+### 4.3 Indexed bytes
 
 An IX or IY pointer accepts a constant displacement from −128 to 127. The host assembler
 resolves symbolic offsets.
@@ -1263,7 +1491,9 @@ previous:
     ret
 ```
 
-### Incrementing or decrementing a memory byte
+<a name="incrementing-or-decrementing-a-memory-byte"></a>
+
+### 4.4 Incrementing or decrementing a memory byte
 
 Standalone `++` and `--` can update a writable byte addressed by HL, IX
 or IY. They preserve CF and update S, Z, HF, PV and N. The result of an
@@ -1279,7 +1509,9 @@ update used as an expression requires a register operand.
     dec (iy + CTX.field)
 ```
 
-### Typed structure fields
+<a name="typed-structure-fields"></a>
+
+### 4.5 Typed structure fields
 
 A layout name supplies the offset prefix and is checked even when the pointer is passed by
 register or alias. A byte load below uses `VID_CTX.config` for `asm` and `VID_CTX_config` for
@@ -1295,7 +1527,9 @@ config:
     ret
 ```
 
-### Word fields
+<a name="word-fields"></a>
+
+### 4.6 Word fields
 
 Fields default to `u8`. Declare `u16` to read or write two bytes, low byte first. Both offsets
 must fit the index range. BC, DE and HL can hold the word. Stores also accept constants.
@@ -1312,7 +1546,9 @@ install:
     ret
 ```
 
-### Packed bit fields
+<a name="packed-bit-fields"></a>
+
+### 4.7 Packed bit fields
 
 A sized `layout` can contain byte fields and read-only bit fields. The
 inclusive interval `bits[high:low]` uses the least significant bit of the
@@ -1346,7 +1582,9 @@ data registers. Shifts, masks, and bit tests can change flags, which are
 checked by the usual register contract. For a comparison, use an explicit
 assignment such as `if ((A = cell->ink) == 3)`.
 
-### Embedded structure fields
+<a name="embedded-structure-fields"></a>
+
+### 4.8 Embedded structure fields
 
 Declare an embedded field with its layout name and select its members with
 a dot after the first field. EXX adds the assembler offsets along the path
@@ -1368,7 +1606,9 @@ set_mode:
     ret
 ```
 
-### Bytes of a word field
+<a name="bytes-of-a-word-field"></a>
+
+### 4.9 Bytes of a word field
 
 Append `.lo` or `.hi` to a field declared as `u16` to access one byte.
 `.lo` uses the field offset and `.hi` adds one. This works with embedded
@@ -1391,7 +1631,9 @@ read_mode:
     ret
 ```
 
-### External data addresses
+<a name="external-data-addresses"></a>
+
+### 4.10 External data addresses
 
 Declare an assembly data symbol with `extern data` and take its address with `&`. The `z80asm`
 target emits `EXTERN` for referenced data.
@@ -1407,7 +1649,9 @@ table_address:
     ret
 ```
 
-### Static data definitions
+<a name="static-data-definitions"></a>
+
+### 4.11 Static data definitions
 
 Use `data` at file scope to define an initialized byte or word. Its
 initializer may be a constant expression or, for a word, a data address.
@@ -1428,7 +1672,9 @@ load_cursor:
     ret
 ```
 
-### Typed external data
+<a name="typed-external-data"></a>
+
+### 4.12 Typed external data
 
 Declare the size of a symbol defined in another module to read or write
 its contents. On Z80, absolute byte loads and stores use A. Word loads and
@@ -1445,7 +1691,9 @@ set_status:
     ret
 ```
 
-### Assembler constants
+<a name="assembler-constants"></a>
+
+### 4.13 Assembler constants
 
 Uppercase names and qualified offsets remain symbolic. The host assembler supplies their values
 and bank addresses.
@@ -1458,7 +1706,9 @@ A = VID_CTX.slot0 ^ VID_CTX.slot1
     ld a, 0 + (VID_CTX.slot0 ^ VID_CTX.slot1)
 ```
 
-### Constants declared in EXX
+<a name="constants-declared-in-exx"></a>
+
+### 4.14 Constants declared in EXX
 
 Declare one constant with `const NAME = expression` or put several in a
 `const { … }` block. Constant expressions can use integer arithmetic,
@@ -1477,7 +1727,9 @@ SCREEN EQU 16384
 ATTRIBUTES EQU 22528
 ```
 
-### Assembly origin
+<a name="assembly-origin"></a>
+
+### 4.15 Assembly origin
 
 `origin expression` emits `ORG` at that point in the source. The assembler
 applies its own placement rules. z88dk-z80asm can emit a separate binary for
@@ -1494,9 +1746,13 @@ marker:
     defb 42
 ```
 
-## Arithmetic and bits
+<a name="arithmetic-and-bits"></a>
 
-### Integer literals
+## 5. Arithmetic and bits
+
+<a name="integer-literals"></a>
+
+### 5.1 Integer literals
 
 Use decimal, hexadecimal or binary notation. Both assignments below load 128.
 
@@ -1510,7 +1766,9 @@ B = 0b10000000
     ld b, 128
 ```
 
-### Accumulator arithmetic
+<a name="accumulator-arithmetic"></a>
+
+### 5.2 Accumulator arithmetic
 
 Choose the destination explicitly. EXX loads the left operand into A before
 adding C. The load must preserve the right operand.
@@ -1524,7 +1782,9 @@ A = B + C
     add a, c
 ```
 
-### Prefix increment
+<a name="prefix-increment"></a>
+
+### 5.3 Prefix increment
 
 `++reg` increments a register or register alias in place and produces its new
 value. Use it on its own, in an assignment, or in a condition. The result wraps
@@ -1544,7 +1804,9 @@ if ((A = ++column) < columns) return (CF, cursor)
 
 Here `column` is C, `columns` is E, and `cursor` is BC. `cp e` sets the returned CF.
 
-### Prefix decrement
+<a name="prefix-decrement"></a>
+
+### 5.4 Prefix decrement
 
 `--reg` decrements a register or register alias in place and produces the new
 value. Byte `dec` preserves CF. Word `dec` preserves all flags.
@@ -1562,7 +1824,9 @@ shorten:
     ret
 ```
 
-### Postfix increment
+<a name="postfix-increment"></a>
+
+### 5.5 Postfix increment
 
 `reg++` increments the register. To use the original value, assign it to a
 separate register of the same width. This also works inside a parenthesized
@@ -1579,7 +1843,9 @@ if ((A = column++) < columns) return (CF, cursor)
     ret c
 ```
 
-### Postfix decrement
+<a name="postfix-decrement"></a>
+
+### 5.6 Postfix decrement
 
 `reg--` decrements the register. A standalone statement discards the original
 value. An assignment copies it to a separate register before decrementing.
@@ -1598,7 +1864,9 @@ take_count:
     ret
 ```
 
-### Assignment in arithmetic
+<a name="assignment-in-arithmetic"></a>
+
+### 5.7 Assignment in arithmetic
 
 A parenthesized assignment writes the named register and uses that register
 as the operand. The expression evaluates operands from left to right and
@@ -1618,7 +1886,9 @@ adjust:
     ret
 ```
 
-### Zero extension from byte to word
+<a name="zero-extension-from-byte-to-word"></a>
+
+### 5.8 Zero extension from byte to word
 
 `u16(byte)` copies a byte register or its alias into the low half of BC, DE
 or HL and clears the high half. The conversion preserves flags. In word
@@ -1635,7 +1905,9 @@ widen:
     ret
 ```
 
-### Register-pair arithmetic
+<a name="register-pair-arithmetic"></a>
+
+### 5.9 Register-pair arithmetic
 
 Increment or decrement a cursor directly. `HL += DE` selects `add hl,de`.
 
@@ -1649,7 +1921,9 @@ HL -= 1
     dec hl
 ```
 
-### Register-pair copies
+<a name="register-pair-copies"></a>
+
+### 5.10 Register-pair copies
 
 Copies between BC, DE and HL use two byte loads and preserve flags.
 
@@ -1664,7 +1938,9 @@ copy_pair:
     ret
 ```
 
-### Register-pair subtraction
+<a name="register-pair-subtraction"></a>
+
+### 5.11 Register-pair subtraction
 
 Subtracting BC, DE or HL from HL clears carry, then uses `sbc`.
 The sequence preserves A and sets the flags from the subtraction.
@@ -1683,7 +1959,9 @@ remaining:
     ret
 ```
 
-### Register-pair zero tests
+<a name="register-pair-zero-tests"></a>
+
+### 5.12 Register-pair zero tests
 
 Combine a pair's two bytes with OR in an assignment to A. The condition
 uses the flags from that OR.
@@ -1707,7 +1985,9 @@ exx__has_size_1:
     ret
 ```
 
-### Bit tests
+<a name="bit-tests"></a>
+
+### 5.13 Bit tests
 
 `$` selects a constant bit index from 0 to 7. Testing a register or indexed field uses `bit` and
 preserves CF.
@@ -1727,7 +2007,9 @@ exx__example_1:
     ret
 ```
 
-### Bit writes
+<a name="bit-writes"></a>
+
+### 5.14 Bit writes
 
 Assign `true` or `false` to select `set` or `res`. Both instructions preserve F.
 
@@ -1739,7 +2021,9 @@ packet->status$3 = false
     res 3, (iy + PACKET.status)
 ```
 
-### AND masks
+<a name="and-masks"></a>
+
+### 5.15 AND masks
 
 Keep selected bits in A with `&=`. This constant mask emits `and 127` and updates F.
 
@@ -1751,7 +2035,9 @@ A &= ~(1 << 7)
     and 127
 ```
 
-### OR masks
+<a name="or-masks"></a>
+
+### 5.16 OR masks
 
 Set the mask bits in A with `|=`. This emits `or 128` and updates F.
 
@@ -1763,7 +2049,9 @@ A |= 0x80
     or 128
 ```
 
-### Exclusive OR
+<a name="exclusive-or"></a>
+
+### 5.17 Exclusive OR
 
 Toggle bits with `^=`. A register operand selects `xor` and updates F.
 
@@ -1775,7 +2063,9 @@ A ^= E
     xor e
 ```
 
-### Byte complement
+<a name="byte-complement"></a>
+
+### 5.18 Byte complement
 
 `~A` inverts all eight bits using `cpl`. CF, S, Z and PV are preserved.
 
@@ -1787,7 +2077,9 @@ A = ~A
     cpl
 ```
 
-### Accumulator negation
+<a name="accumulator-negation"></a>
+
+### 5.19 Accumulator negation
 
 `A = -A` selects `neg` and updates all six modeled flags. The same form
 works with an alias of A as the destination and source.
@@ -1800,7 +2092,9 @@ A = -A
     neg
 ```
 
-### Logical byte shifts
+<a name="logical-byte-shifts"></a>
+
+### 5.20 Logical byte shifts
 
 `<<=` shifts left and `>>=` shifts right, filling with zeros. Byte shifts and rotations accept a
 byte register or indexed byte field and a count known to EXX (0–255). Each step updates F. Zero
@@ -1815,7 +2109,9 @@ B >>= 2
     srl b
 ```
 
-### Arithmetic right shift
+<a name="arithmetic-right-shift"></a>
+
+### 5.21 Arithmetic right shift
 
 `sra` copies the sign bit into the high bit at each step. Named shifts and
 rotations default to one step.
@@ -1829,7 +2125,9 @@ sra(D, 2)
     sra d
 ```
 
-### Word left shift
+<a name="word-left-shift"></a>
+
+### 5.22 Word left shift
 
 Shifting HL left by one selects `add hl,hl`. It updates CF, HF and N and preserves the remaining
 documented flags.
@@ -1842,7 +2140,9 @@ HL <<= 1
     add hl, hl
 ```
 
-### Logical word right shift
+<a name="logical-word-right-shift"></a>
+
+### 5.23 Logical word right shift
 
 `>>=` shifts BC, DE or HL right in place. `HL = value >> 3` assigns a
 shifted word to HL. The step count must be known to EXX (0–255).
@@ -1863,7 +2163,9 @@ HL >>= 3
     rr l
 ```
 
-### Multiplication by a power of two
+<a name="multiplication-by-a-power-of-two"></a>
+
+### 5.24 Multiplication by a power of two
 
 `*=` multiplies a register in place. To assign a product, use
 `A = value * 4` or `A = 4 * value`. A runtime product requires a factor
@@ -1885,7 +2187,9 @@ Products of two constant operands are evaluated as constant expressions.
 Binary `*` binds tighter than addition and subtraction. Unary `*ptr`
 still dereferences the pointer.
 
-### Circular rotations
+<a name="circular-rotations"></a>
+
+### 5.25 Circular rotations
 
 `rlc` rotates left and `rrc` rotates right. The outgoing bit wraps around to the
 other end of the byte and is also copied to CF.
@@ -1898,7 +2202,9 @@ rlc(B)
     rlc b
 ```
 
-### Rotations through carry
+<a name="rotations-through-carry"></a>
+
+### 5.26 Rotations through carry
 
 `rl` and `rr` use CF as an extra bit. Here `sra d` puts bit 0 of
 D in carry, then `rr e` shifts that bit into E.
@@ -1913,7 +2219,9 @@ rr(E)
     rr e
 ```
 
-### Single-byte accumulator rotations
+<a name="single-byte-accumulator-rotations"></a>
+
+### 5.27 Single-byte accumulator rotations
 
 `rlca()`, `rrca()`, `rla()` and `rra()` select the one-byte instructions
 with a fixed accumulator operand. They update A and CF, clear HF and N,
@@ -1931,7 +2239,9 @@ rrca(3)
     rrca
 ```
 
-### Carry inversion
+<a name="carry-inversion"></a>
+
+### 5.28 Carry inversion
 
 `CF = !CF` requires an available carry flag and selects `ccf`. It copies
 the old CF into HF, flips CF and clears N.
@@ -1944,7 +2254,9 @@ CF = !CF
     ccf
 ```
 
-### Addition with carry
+<a name="addition-with-carry"></a>
+
+### 5.29 Addition with carry
 
 `adc` adds the second operand and incoming CF to the first operand and updates F. Both A
 and HL have Z80 forms.
@@ -1957,7 +2269,9 @@ adc(HL, DE)
     adc hl, de
 ```
 
-### Subtraction with borrow
+<a name="subtraction-with-borrow"></a>
+
+### 5.30 Subtraction with borrow
 
 `sbc` subtracts the second operand and incoming CF from the first and updates F. Here it
 selects `sbc a,e`.
@@ -1970,7 +2284,9 @@ sbc(A, E)
     sbc a, e
 ```
 
-### Decimal adjustment
+<a name="decimal-adjustment"></a>
+
+### 5.31 Decimal adjustment
 
 `daa()` applies Z80 decimal adjustment to A after packed BCD arithmetic.
 It reads A, CF, HF and N. It updates A, CF, HF, S, Z and PV and preserves N.
@@ -1989,9 +2305,13 @@ add_nine:
     ret
 ```
 
-## Stack and register banks
+<a name="stack-and-register-banks"></a>
 
-### Scoped register saves
+## 6. Stack and register banks
+
+<a name="scoped-register-saves"></a>
+
+### 6.1 Scoped register saves
 
 `keep` pushes register pairs in list order and pops them in reverse order. Aliases are valid here.
 This copy preserves both pointers, the count and AF, using eight bytes of stack.
@@ -2024,7 +2344,9 @@ EXX reports an error if it cannot prove that restoring a pair preserves a live r
 argument. For example, when returning A, place `return 5` after `keep(AF)` to return the new value.
 Manual pushes and pops inside the block must balance above its saved words.
 
-### User-defined saves
+<a name="user-defined-saves"></a>
+
+### 6.2 User-defined saves
 
 Declare `guard name(const parameter) { save { … } restore { … } }` at file
 scope in an EXX source or shared ABI. Pass compile-time integers to guard
@@ -2059,7 +2381,9 @@ words left by its save section and preserve the return values. Within a guard
 section use EXX stack operations and ordinary procedure calls. Inline ASM,
 `via` calls, nested guards, `return`, labels and `goto` are unavailable there.
 
-#### Stack buffers shared by `save` and `restore`
+<a name="stack-buffers-shared-by-save-and-restore"></a>
+
+#### 6.2.1 Stack buffers shared by `save` and `restore`
 
 A guard can declare `stack(size, name → register)` after its parameters. Each
 activation reserves its own buffer before `save` and releases it after
@@ -2092,7 +2416,9 @@ An early return restores window 3 and frees its buffer, then restores window
 1 and frees the other buffer. The explicit `keep(AF)` preserves the status
 across `map_restore`.
 
-### Local stack buffers
+<a name="local-stack-buffers"></a>
+
+### 6.3 Local stack buffers
 
 `stack(size, name → register) { … }` reserves uninitialized bytes for the
 block and binds their address to a register. The size must be a compile-time
@@ -2125,7 +2451,9 @@ sample_status:
     ret
 ```
 
-### Stack saves
+<a name="stack-saves"></a>
+
+### 6.4 Stack saves
 
 `push` saves a word and `pop` restores it into the chosen pair. EXX tracks which parts were
 initialized across calls. A restored BC can be preserved by the caller’s ABI. Stack depth must
@@ -2149,7 +2477,9 @@ run_preserving_bc:
     ret
 ```
 
-### Register-pair exchange
+<a name="register-pair-exchange"></a>
+
+### 6.5 Register-pair exchange
 
 Exchange DE and HL in one instruction. Both `ex(DE, HL)` and `ex(HL, DE)` emit the same code.
 
@@ -2161,7 +2491,9 @@ ex(DE, HL)
     ex de, hl
 ```
 
-### Exchange with the stack
+<a name="exchange-with-the-stack"></a>
+
+### 6.6 Exchange with the stack
 
 `ex_sp` exchanges HL, IX or IY with a saved word. Here IX receives the previous BC, then DE
 receives the previous IX.
@@ -2178,7 +2510,9 @@ pop(DE)
     pop de
 ```
 
-### Shadow registers
+<a name="shadow-registers"></a>
+
+### 6.7 Shadow registers
 
 `ex(AF)` selects `ex af,af'`. Use `exx()` to exchange BC, DE and HL with their shadow pairs together.
 Use `AF'`, `BC'`, `DE'` and `HL'` in ABI declarations and inline `asm` contracts.
@@ -2203,9 +2537,13 @@ set_alt_pointer:
     ret
 ```
 
-## Ports and block operations
+<a name="ports-and-block-operations"></a>
 
-### Port input
+## 7. Ports and block operations
+
+<a name="port-input"></a>
+
+### 7.1 Port input
 
 With BC, `in` uses the full port address, updates flags and preserves CF. In the immediate
 form, `A = in(0xFE)`, incoming A supplies the high address byte and F is preserved.
@@ -2218,7 +2556,9 @@ D = in(BC)
     in d, (c)
 ```
 
-### Port output
+<a name="port-output"></a>
+
+### 7.2 Port output
 
 `out(BC, E)` outputs E at the full BC address. In the immediate form shown here, A supplies
 both the high address byte and the value written. Both forms preserve F.
@@ -2231,7 +2571,9 @@ out(0xFE, A)
     out (254), a
 ```
 
-### Block copy
+<a name="block-copy"></a>
+
+### 7.3 Block copy
 
 `ldir()` copies from HL to DE with BC as the count. An initial zero copies 65,536 bytes.
 Use `ldi`, `ldir`, `ldd` or `lddr` to choose direction and repetition.
@@ -2248,7 +2590,9 @@ ldir(dst, src, count)
     ldir
 ```
 
-### Block search
+<a name="block-search"></a>
+
+### 7.4 Block search
 
 `cpir()` compares A with bytes starting at HL until it finds a match or exhausts BC.
 The search family includes `cpi`, `cpir`, `cpd` and `cpdr`.
@@ -2261,7 +2605,9 @@ cpir(HL, A, BC)
     cpir
 ```
 
-### Block input
+<a name="block-input"></a>
+
+### 7.5 Block input
 
 `inir()` fills memory starting at HL. C supplies the low port byte. B counts transfers and
 supplies the high port byte. The input family includes `ini`, `inir`, `ind` and `indr`.
@@ -2276,7 +2622,9 @@ inir(HL, C, B)
     inir
 ```
 
-### Block output
+<a name="block-output"></a>
+
+### 7.6 Block output
 
 `otir()` sends bytes starting at HL to the port, advancing HL and decrementing B at each
 transfer. The output family includes `outi`, `otir`, `outd` and `otdr`.
@@ -2289,9 +2637,13 @@ otir(C, HL, B)
     otir
 ```
 
-## Assembly blocks
+<a name="assembly-blocks"></a>
 
-### File-scope assembly
+## 8. Assembly blocks
+
+<a name="file-scope-assembly"></a>
+
+### 8.1 File-scope assembly
 
 Use `asm { … }` to place tables, labels, macros or assembler directives between EXX procedures.
 All targets emit the body in source order after the generated module header. Indentation, symbol
@@ -2310,7 +2662,9 @@ hex_digits:
     defb "0123456789ABCDEF"
 ```
 
-### Inline assembly with a register contract
+<a name="inline-assembly-with-a-register-contract"></a>
+
+### 8.2 Inline assembly with a register contract
 
 Inside a procedure, write the registers read in parentheses, the results after the arrow and
 other modified registers in `clobbers`. A contract can use register aliases. Inside the
