@@ -89,6 +89,12 @@ def parts(cpu, names):
     return frozenset().union(*(cpu.resources(name) for name in names))
 
 
+def clobbered_parts(cpu, names):
+    if names == ("any",):
+        return frozenset(cpu.storage_layout).difference(cpu.reserved_abi)
+    return parts(cpu, names)
+
+
 def elements(expr):
     if expr is None:
         return ()
@@ -148,7 +154,7 @@ def validate_group(cpu, names, line, allow_group=False):
 
 def abi_key(cpu, proc):
     inputs = tuple((p.register, p.type_name, p.stack_offset) for p in proc.params)
-    clobbers = parts(cpu, proc.clobbers) - parts(cpu, proc.outputs)
+    clobbers = clobbered_parts(cpu, proc.clobbers) - parts(cpu, proc.outputs)
     return inputs, proc.outputs, proc.optional_outputs, clobbers, proc.via
 
 
@@ -290,7 +296,8 @@ def resolve_stack_arguments(cpu, proc, declarations):
         if proc.frame not in frame_registers:
             raise ExxError(proc.line, "frame requires " + " or ".join(frame_registers))
         abi_registers = tuple(p.register for p in proc.params if p.register is not None)
-        if cpu.resources(proc.frame) & parts(cpu, abi_registers + proc.outputs + proc.clobbers):
+        changed = parts(cpu, abi_registers + proc.outputs) | clobbered_parts(cpu, proc.clobbers)
+        if cpu.resources(proc.frame) & changed:
             raise ExxError(proc.line, f"frame register {proc.frame} must be preserved by the procedure ABI")
 
     cursor = cpu.stack_return_size
@@ -324,7 +331,11 @@ def resolve_stack_arguments(cpu, proc, declarations):
 def validate_signature(cpu, proc, declarations):
     validate_group(cpu, (p.register for p in proc.params if p.register is not None), proc.line)
     validate_group(cpu, proc.outputs, proc.line)
-    validate_group(cpu, proc.clobbers, proc.line, allow_group=True)
+    if "any" in proc.clobbers:
+        if proc.clobbers != ("any",):
+            raise ExxError(proc.line, "any must stand alone in clobbers(any)")
+    else:
+        validate_group(cpu, proc.clobbers, proc.line, allow_group=True)
     names = set()
     for p in proc.params:
         if p.name in names or (cpu.resources(p.name) and p.name != p.register):
@@ -521,7 +532,7 @@ class Lowering:
         self.scope = ()
         self.guard_constants = {}
         self.guard_site = None
-        self.writable = parts(cpu, proc.outputs + proc.clobbers)
+        self.writable = parts(cpu, proc.outputs) | clobbered_parts(cpu, proc.clobbers)
 
     def label(self):
         self.counter += 1
@@ -992,7 +1003,7 @@ class Lowering:
                 label = f"exx__indirect_{self.proc.name}_{address.text.lower()}"
                 name = self.indirect_calls.setdefault(address.text, label)
             instruction = self.cpu.call(name, ready, outputs, jump)
-        self.emit(instruction, expr.line, parts(self.cpu, callee.clobbers), **self.alias_effects(actual))
+        self.emit(instruction, expr.line, clobbered_parts(self.cpu, callee.clobbers), **self.alias_effects(actual))
         if cleanup:
             self.target_code(self.cpu.adjust_call_stack(cleanup), expr.line)
         if tail and not jump:

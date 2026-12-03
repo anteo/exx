@@ -38,7 +38,7 @@ module.exports = grammar({
     assembly_clobbers: $ => seq('clobbers', $.assembly_name_list),
     assembly_name_list: $ => seq('(', commaSep($._assembly_location), ')'),
     _assembly_location: $ => choice($._location, $.qualified_name),
-    clobbers: $ => seq('clobbers', $.name_list),
+    clobbers: $ => seq('clobbers', choice($.name_list, seq('(', 'any', ')'))),
     // A result tuple on the next line starts a new procedure.
     call_macro: $ => seq('via', field('name', $.identifier),
       optional(seq(alias(token.immediate(/[ \t]*\(/), '('),

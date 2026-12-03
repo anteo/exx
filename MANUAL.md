@@ -23,6 +23,11 @@ with the procedure name when it has no result, as in `reset()`. Parameter
 arrows bind arguments to registers. `clobbers(...)` describes the procedure's
 register and flag effects and follows the parameter list.
 
+Use `clobbers(any)` for a procedure whose caller can treat every modeled
+register and flag as mutable. The stack must still balance and declared
+results must still be defined. Use `any` on its own. A procedure with an
+automatic `frame` uses an explicit list so the frame register stays preserved.
+
 ```text
 extern (CF, A) video_stack_safe(window → B, session: VID_SESSION → IX) clobbers(C, HL, F)
 

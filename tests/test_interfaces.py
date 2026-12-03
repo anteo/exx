@@ -45,6 +45,11 @@ class InterfaceTests(unittest.TestCase):
             compile_source("sample(limit → DE = 6) {}",
                            interfaces=[("sample.abi", "extern sample(limit → DE = 5)")])
 
+    def test_any_matches_an_explicit_list_of_all_clobberable_registers(self):
+        compile_source("A entry() clobbers(any) { return 7 }", interfaces=[
+            ("entry.abi", "extern A entry() clobbers(AF, BC, DE, HL, IX, IY, AF', BC', DE', HL')"),
+        ])
+
     def test_layout_checks_apply_to_raw_register_and_local_alias(self):
         for layout in ("", ": OTHER"):
             for arg in ("IX", "another", "src"):

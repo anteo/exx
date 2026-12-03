@@ -9,6 +9,7 @@
 [ "if" "else" "do" "while" "repeat" "unroll" "break" "goto" "return" "keep"
   "extern" "type" "data" "field" "layout" "struct" "const" "guard" "save" "restore"
   "origin" "use" "frame" "stack" "clobbers" "asm" "via" ] @keyword
+(clobbers "any" @keyword)
 
 [ (arrow) (assignment_operator) (postfix_operator) "→" "←" "->" "=" "++" "--" "+" "-" "*" "!" "~" "$"
   "&" "|" "^" "&&" "||" "<<" ">>" "==" "!=" "<" "<=" ">" ">=" "?" ] @operator

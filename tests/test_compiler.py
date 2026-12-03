@@ -358,6 +358,30 @@ class CompilerTests(unittest.TestCase):
         """)
         self.assertEqual(instructions(procedure), [("ret", ())])
 
+    def test_any_clobber_contract_preserves_declared_call_results(self):
+        compile_text("""
+            extern BC wrapped() clobbers(any)
+            BC entry() clobbers(any) {
+                IX = 3
+                exx()
+                BC = wrapped()
+                return BC
+            }
+        """)
+        with self.assertRaisesRegex(ExxError, "A unavailable"):
+            compile_text("extern wrapped() clobbers(any)\n"
+                         "A entry(value → A) clobbers(any) { wrapped(); return value }")
+
+    def test_any_clobber_contract_still_checks_results_and_stack(self):
+        for source, diagnostic in (
+            ("BC entry() clobbers(any) {}", "B, C unavailable"),
+            ("entry() clobbers(any) { push(BC) }", "unbalanced stack"),
+            ("entry() clobbers(any) { SP = 0 }", "undeclared clobber: SP"),
+            ("entry() clobbers(any, AF) {}", "any must stand alone"),
+        ):
+            with self.subTest(source=source), self.assertRaisesRegex(ExxError, diagnostic):
+                compile_text(source)
+
     def test_abi_groups_reject_overlapping_registers(self):
         with self.assertRaisesRegex(ExxError, "overlapping ABI locations at E"):
             compile_text("extern advance(pointer → DE, byte → E)")
