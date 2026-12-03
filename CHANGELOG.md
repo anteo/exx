@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.6.0
+
+### Documentation
+
+- (install) document per-extension install commands
+
+### Features
+
+- (calls) support inline register pair arguments
+- (calls) support default register arguments
+- (keep) support user-defined guards
+- (keep) support stack buffers in guards
+- (abi) allow clobbers(any)
+- (calls) support checked calls and error handlers
+
+### Fixes
+
+- (zed) resolve the macro operand grammar conflict
+- (zed) replace dangling extension symlinks
+- (zed) highlight identifiers after whitespace
+
 ## v0.5.0
 
 ### Features
