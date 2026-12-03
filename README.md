@@ -2,31 +2,73 @@
 
 [![English](https://img.shields.io/badge/lang-en-blue.svg)](README.md) [![Русский](https://img.shields.io/badge/lang-ru-green.svg)](README.ru.md)
 
-EXX translates high-level assembly into symbolic Z80 assembly.
-Procedures declare their input registers, results and clobbers.
-EXX requires Python 3.10 or newer and uses only the standard library.
+EXX is a higher-level assembly language for the Z80. Named register values,
+expressions and structured control flow make assembly source much easier to
+read. EXX generates readable Z80 assembly for firmware, drivers and routines
+with a hand-written calling convention.
+
+**You choose the physical registers for arguments, results and temporary
+values.** This makes register effects predictable. On return from an EXX
+procedure, every modeled register and flag outside its declared results
+and `clobbers(...)` retains its original value.
 
 [Syntax manual](MANUAL.md) · [Quick reference for coding agents](QUICK_REFERENCE.md)
 
-## Example
+## What EXX gives you
 
-Return the smaller of two unsigned bytes. The inputs arrive in A and B,
-the result returns in A, and the comparison changes the flags in F.
+- **An explicit register contract.** `buffer → HL` specifies where an input
+  arrives. `(CF, A)` declares a flag and a register as results. `clobbers(...)`
+  lists the registers and flags a call may change.
+- **Checks across calls and exits.** EXX catches an argument in the wrong
+  register, a required result left undefined on a return path, and changes
+  to registers the procedure promises to preserve. It also checks stack
+  balance and reads of unavailable registers or flags.
+- **Names for register values.** A binding such as `cursor → BC` gives the
+  pair a name without emitting an instruction. `cursor.lo` and `cursor.hi`
+  refer to `C` and `B`. `E ← count` explicitly moves the value and rebinds its
+  name. EXX catches reads through aliases whose values have been overwritten.
+- **Direct Z80 operations.** Use port I/O, block transfers, rotations and
+  the alternate register set. An assignment such as `(A, borrow → CF) = A - 7`
+  names the carry produced by the subtraction so you can test it later.
+- **Control flow and cleanup.** Use `if`, `while` and `repeat(B)` for
+  branches and loops. `keep` restores registers or user-defined state on
+  block exit. `try(CF, A)` checks error results and runs the required cleanup
+  before returning or entering `else`.
+- **Memory and stack layouts.** Name structure and bit fields, access
+  memory through register pointers, and declare packed stack arguments by
+  type or explicit offset. Scoped stack buffers have a named pointer and
+  are released on block exit.
+- **Integration with existing ASM.** Share calling conventions in `.abi`
+  files, describe external routines with `extern`, and call assembler
+  macros through `via`. Inline `asm` blocks can declare their register effects.
 
-```text
-A minimum(value → A, limit → B) clobbers(F) {
-    if (value < limit) return value
-    return limit
+## Advancing a text cursor
+
+Advance the text cursor by one column, wrapping at the right edge. The
+cursor arrives in `BC`, the column and row limits in `E` and `D`. `CF`
+reports whether the advance fits without scrolling.
+
+```exx
+(CF, BC) zx__console_advance(cursor → BC, geometry → DE) clobbers(A, F) {
+    (column, columns, rows) → (C, E, D)
+    if ((A = ++column) < columns) return
+    return zx__console_newline(cursor, rows)
 }
 ```
 
 ```asm
-minimum:
-    cp b
+zx__console_advance:
+    inc c
+    ld a, c
+    cp e
     ret c
-    ld a, b
-    ret
+    jr zx__console_newline
 ```
+
+`column` names C, so `++column` updates the low byte of the cursor in place.
+The source explicitly uses A for the comparison. EXX checks that the tail
+call supplies the callee's inputs in `BC` and `D` and returns the same
+`(CF, BC)` results. [Full source](examples/sdk_console_cursor.exx) · [Generated ASM](tests/golden/asm/sdk_console_cursor.asm)
 
 ### Checked calls with cleanup
 
@@ -53,6 +95,8 @@ The example also shows the single-call form `A = try(CF) read_config(config) els
 [Complete EXX example](examples/checked_calls.exx) · [asm](tests/golden/asm/checked_calls.asm) · [z80asm](tests/golden/z80asm/checked_calls.asm)
 
 ## Build a module
+
+EXX requires Python 3.10 or newer and uses only the standard library.
 
 ### Assembly fragment
 
@@ -256,8 +300,8 @@ a raw assembly block use `jp`. Instructions written inside `asm` pass through ve
 - [transfer.exx](examples/transfer.exx) — stack saves, shadow registers and port access. [asm](tests/golden/asm/transfer.asm) · [z80asm](tests/golden/z80asm/transfer.asm)
 - [stack_call.exx](examples/stack_call.exx) — by-value structure and byte arguments packed into two pushes, then read through an IX frame. [asm](tests/golden/asm/stack_call.asm) · [z80asm](tests/golden/z80asm/stack_call.asm)
 - [bit_operations.exx](examples/bit_operations.exx) — indexed bits and a signed shift across two registers. [asm](tests/golden/asm/bit_operations.asm) · [z80asm](tests/golden/z80asm/bit_operations.asm)
-- [video_plan_plane.exx](examples/video_plan_plane.exx) — DuoConf plane selection with external calls and flag results. [asm](tests/golden/asm/video_plan_plane.asm) · [z80asm](tests/golden/z80asm/video_plan_plane.asm)
-- [sdk_console_cursor.exx](examples/sdk_console_cursor.exx) — the two zxevo-sdk cursor routines with their BC/DE ABI. [asm](tests/golden/asm/sdk_console_cursor.asm) · [z80asm](tests/golden/z80asm/sdk_console_cursor.asm)
+- [video_plan_plane.exx](examples/video_plan_plane.exx) — video plane selection with external calls and flag results. [asm](tests/golden/asm/video_plan_plane.asm) · [z80asm](tests/golden/z80asm/video_plan_plane.asm)
+- [sdk_console_cursor.exx](examples/sdk_console_cursor.exx) — text cursor advance and line wrapping with a register ABI. [asm](tests/golden/asm/sdk_console_cursor.asm) · [z80asm](tests/golden/z80asm/sdk_console_cursor.asm)
 - [advance_block.exx](examples/advance_block.exx) — loop with three results in A, HL and DE. [asm](tests/golden/asm/advance_block.asm) · [z80asm](tests/golden/z80asm/advance_block.asm)
 
 ## Language comparison
@@ -322,7 +366,7 @@ make test
 
 ### Binary comparison
 
-The assembly check compares both binaries for every example. The DuoConf fixture supplies
+The assembly check compares both binaries for every example. The video-plane test supplies
 matching layout constants and four external helper stubs at the same addresses. Put sjasmplus
 and z88dk-z80asm on PATH or set `SJASMPLUS` and `Z88DK_Z80ASM` to their paths.
 
