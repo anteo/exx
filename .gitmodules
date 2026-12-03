@@ -1,0 +1,4 @@
+[submodule "tools/editors/clion"]
+	path = tools/editors/clion
+	url = https://github.com/anteo/z80asm-intellij-plugin.git
+	branch = feature/exx-support

@@ -269,6 +269,10 @@ make -C tools/editors/zed install
 make -C tools/macos-quicklook install
 ```
 
+Для CLion и других IDE JetBrains подключите [сабмодуль плагина Z80 Assembler](tools/editors/clion)
+командой `git submodule update --init tools/editors/clion`. Инструкции по сборке
+есть в README плагина.
+
 ## Quick Look в macOS
 
 Расширение Quick Look показывает `.exx` в Finder с подсветкой ключевых слов,
