@@ -1,6 +1,6 @@
 # EXX
 
-[![English](https://img.shields.io/badge/lang-en-blue.svg)](README.md) [![Русский](https://img.shields.io/badge/lang-ru-green.svg)](README.ru.md)
+[![English](https://img.shields.io/badge/lang-en-blue.svg)](README.md) [![Русский](https://img.shields.io/badge/lang-ru-green.svg)](README.ru.md) [![Built with Codex](https://img.shields.io/badge/built%20with-Codex-6E56CF)](https://openai.com/codex/)
 
 EXX — высокоуровневый ассемблер для Z80. Имена для значений в регистрах,
 выражения и структурные блоки делают ассемблерный код гораздо проще читать.

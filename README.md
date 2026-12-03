@@ -1,6 +1,6 @@
 # EXX
 
-[![English](https://img.shields.io/badge/lang-en-blue.svg)](README.md) [![Русский](https://img.shields.io/badge/lang-ru-green.svg)](README.ru.md)
+[![English](https://img.shields.io/badge/lang-en-blue.svg)](README.md) [![Русский](https://img.shields.io/badge/lang-ru-green.svg)](README.ru.md) [![Built with Codex](https://img.shields.io/badge/built%20with-Codex-6E56CF)](https://openai.com/codex/)
 
 EXX is a higher-level assembly language for the Z80. Named register values,
 expressions and structured control flow make assembly source much easier to
