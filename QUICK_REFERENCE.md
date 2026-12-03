@@ -84,6 +84,7 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
 | Initialize, test, and advance a counter | `for (B = 0; (A = B) < 4; ++B) { … }` tests before the first iteration. The step runs after the body. A missing condition is always true. |
 | Unroll a block | `unroll (7) { … }` expands a block at translation time. Use a nonnegative constant expression. Matching instruction sequences may be rendered with `DUP`/`EDUP` or `REPT`/`ENDR`. |
 | Move or update a value | `A = value`, `++row`, `A = row++`, `HL += DE`, `IY += (DE = OFFSET + BASE)`. Nested assignment makes the scratch register explicit. A postfix result needs a separate destination register. |
+| Copy an index register or pointer into it | `IY = HL` and `HL = IX` use a balanced `push` and `pop`, preserving the source and flags. |
 | Extend a byte to a word | `HL = u16(A)` clears H and puts A in L. `HL = u16(A) + BC` extends before adding. `row->word = u16(A = source->byte)` stores the byte and zero into an indexed word field, using only the explicitly assigned A. |
 | Multiply by a power of two | `A *= 4` or `A = B * 4` uses two `add a,a` instructions. Runtime destinations are A, HL, IX and IY. A constant product such as `3 * 8` is folded. |
 | Update a memory byte | `++*ptr`, `--context->field`. Standalone updates address a writable byte through HL, IX or IY and preserve CF. |

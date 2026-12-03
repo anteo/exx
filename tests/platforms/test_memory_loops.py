@@ -157,6 +157,22 @@ class MemoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ExxError, "overwrites the right operand"):
             instructions("A f(left → B, right → A) clobbers(F) { A = left | right; return A }")
 
+    def test_copy_index_register_inside_keep(self):
+        code = instructions("field DEVICE.kind: u8\nA f(record → HL, current → IY) {"
+                            " keep(IY) { device: DEVICE → IY; device = record; A = device->kind } }")
+        self.assertEqual(code, [("push", ("iy",)), ("push", ("hl",)), ("pop", ("iy",)),
+                                ("ld", ("a", "(iy + DEVICE.kind)")), ("pop", ("iy",)), ("ret", ())])
+        with self.assertRaisesRegex(ExxError, "H, L unavailable"):
+            instructions("IY f() { IY = HL }")
+        with self.assertRaisesRegex(ExxError, "undeclared clobber: IY"):
+            instructions("f(record → HL) { IY = record }")
+
+    def test_copy_index_register_in_return_tuple(self):
+        code = instructions("(IY, HL, CF) f(src → IX, current → IY, carry → CF) "
+                            "{ return (src, current, carry) }")
+        self.assertEqual(code, [("push", ("iy",)), ("pop", ("hl",)),
+                                ("push", ("ix",)), ("pop", ("iy",)), ("ret", ())])
+
     def test_interface_conflicts(self):
         for decl in ("field CTX.ptr: u8", "field CTX.ptr: OTHER", "extern data handler",
                      "extern data ix", "extern data exx__reserved"):

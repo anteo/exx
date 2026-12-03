@@ -2002,6 +2002,21 @@ copy_pair:
     ret
 ```
 
+Copies among BC, DE, HL, IX and IY that involve an index register use a
+balanced `push` and `pop`. The copy preserves the source and flags and
+uses two temporary stack bytes.
+
+```exx
+IY copy_pointer(record → HL) { IY = record }
+```
+
+```asm
+copy_pointer:
+    push hl
+    pop iy
+    ret
+```
+
 <a name="register-pair-subtraction"></a>
 
 ### 5.11 Register-pair subtraction

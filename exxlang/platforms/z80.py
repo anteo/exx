@@ -24,8 +24,9 @@ WORD_PARTS = {
     "SP": frozenset(("SP",)),
 }
 DATA_PAIRS = frozenset(("BC", "DE", "HL"))
-LOAD_WORDS = DATA_PAIRS | {"IX", "IY", "SP"}
 INDEX_REGISTERS = frozenset(("IX", "IY"))
+COPY_PAIRS = DATA_PAIRS | INDEX_REGISTERS
+LOAD_WORDS = COPY_PAIRS | {"SP"}
 WORD_ADD_FLAGS = frozenset(("CF", "HF", "N"))
 STACK_WORD_SIZE = 2
 SHADOW_PAIRS = ("AF", "BC", "DE", "HL")
@@ -294,8 +295,13 @@ def move(dst: Operand, src: Operand) -> tuple[Instruction, ...]:
     elif src.kind != "flag" and (src.kind == "imm" or dst.width == src.width):
         if dst.width == 8 and _byte_load(dst, src):
             return _ld(dst, src)
-        if dst.kind == src.kind == "reg" and dst.text in DATA_PAIRS and src.text in DATA_PAIRS:
-            return _ld(register(dst.text[0]), register(src.text[0])) + _ld(register(dst.text[1]), register(src.text[1]))
+        if dst.kind == src.kind == "reg" and dst.text in COPY_PAIRS and src.text in COPY_PAIRS:
+            if dst.text in DATA_PAIRS and src.text in DATA_PAIRS:
+                return _ld(register(dst.text[0]), register(src.text[0])) + _ld(register(dst.text[1]), register(src.text[1]))
+            push, = _transfer("push", (src,))
+            pop, = _transfer("pop", (dst,))
+            # Expression and return ordering need the register effects of the copy.
+            return (replace(push, reads=resources(src.text)), replace(pop, writes=resources(dst.text)))
         if dst.width == 16 and _word_load(dst, src):
             return _ld(dst, src)
     raise TargetError(f"cannot assign {src.text} to {dst.text} on Z80")
@@ -592,7 +598,7 @@ def update_intrinsic(name, operands):
 
 
 _TRANSFER_NAMES = {"push", "pop", "ex", "exx", "ex_sp"}
-_STACK_PAIRS = {"AF", "BC", "DE", "HL", "IX", "IY"}
+_STACK_PAIRS = COPY_PAIRS | {"AF"}
 _STACK_BYTE_PAIRS = {pair[0]: pair for pair in _STACK_PAIRS - INDEX_REGISTERS}
 
 
