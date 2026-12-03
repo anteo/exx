@@ -194,6 +194,14 @@ Z80 ASM цветами текущей темы. `make install` из корня �
   `build/exx.vsix` через **Extensions: Install from VSIX**.
 
 `make editors` собирает оба расширения, а на macOS ещё и Quick Look.
+У каждого расширения есть своя цель `make install`. Из корня репозитория
+можно запустить нужную команду.
+
+```sh
+make -C tools/editors/vscode install
+make -C tools/editors/zed install
+make -C tools/macos-quicklook install
+```
 
 ## Quick Look в macOS
 

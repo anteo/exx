@@ -191,6 +191,14 @@ also checks the system and user Applications folders on macOS.
   with **Extensions: Install from VSIX**.
 
 `make editors` builds both extensions and also builds Quick Look on macOS.
+Each integration also has its own `make install` target. Run one of these
+commands from the repository root.
+
+```sh
+make -C tools/editors/vscode install
+make -C tools/editors/zed install
+make -C tools/macos-quicklook install
+```
 
 ## Quick Look on macOS
 
