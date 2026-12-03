@@ -75,14 +75,15 @@ module.exports = grammar({
     abi_path: _ => /"([^"\\\r\n]|\\["\\])*"/,
     qualified_name: $ => seq($.identifier, repeat1(seq('.', $.identifier))),
 
-    block: $ => seq('{', repeat(choice($._statement, ';')), '}'),
+    block: $ => seq('{', repeat(choice($._statement, ';', $._end_of_line)), '}'),
+    _end_of_line: _ => token.immediate(prec(1, /[ \t]*(\r\n?|\n)/)),
     _statement: $ => choice(
       $.if_statement, $.loop_statement, $.keep_statement, $.stack_statement, $.assembly,
       $.label, $.goto_statement, $.return_statement, $.try_statement, 'break',
       $.assignment, $.binding, $.typed_binding, $.relocation, prec(1, choice($.call, $.prefix_update, $.postfix_update)),
     ),
     _body: $ => prec.right(choice($.block, seq($._statement, optional(';')))),
-    if_statement: $ => prec.right(seq('if', '(', $._expression, ')', $._body,
+    if_statement: $ => prec.right(seq('if', '(', $._expression, ')', $._body, repeat($._end_of_line),
       optional(seq('else', $._body)))),
     loop_statement: $ => choice(
       seq(choice('while', 'repeat'), '(', $._expression, ')', $._body),
@@ -99,11 +100,10 @@ module.exports = grammar({
       field('name', $.identifier), '→', field('register', $._location), ')'),
     label: $ => seq(field('name', $.identifier), ':'),
     goto_statement: $ => seq('goto', field('target', $.identifier)),
-    return_statement: $ => prec.right(seq('return', optional(choice(
-      token.immediate(prec(1, /[ \t]*(\r\n?|\n)/)), $._expression)))),
-    try_statement: $ => choice($.checked_call, prec.right(seq($.try_contract, $.block,
+    return_statement: $ => prec.right(seq('return', optional(choice($._end_of_line, $._expression)))),
+    try_statement: $ => choice($.checked_call, prec.right(seq($.try_contract, $.block, repeat($._end_of_line),
       optional(seq('else', field('handler', $._body)))))),
-    checked_call: $ => prec.right(seq($.try_contract, $.call,
+    checked_call: $ => prec.right(seq($.try_contract, $.call, repeat($._end_of_line),
       optional(seq('else', field('handler', $._body))))),
     try_contract: $ => seq('try', $.name_list),
     assignment: $ => seq($._expression, choice(seq($.assignment_operator, $._expression),
