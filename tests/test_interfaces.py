@@ -41,9 +41,12 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(caller.instructions[0].operands, ("de", "5"))
 
     def test_rejects_conflicting_defaults(self):
-        with self.assertRaisesRegex(ExxError, r"conflicting default for sample\.limit"):
-            compile_source("sample(limit → DE = 6) {}",
-                           interfaces=[("sample.abi", "extern sample(limit → DE = 5)")])
+        for declared, defined in (("5", "6"), ("DEFAULT_LIMIT", "OTHER_LIMIT")):
+            with self.subTest(declared=declared), self.assertRaisesRegex(
+                ExxError, r"conflicting default for sample\.limit"
+            ):
+                compile_source(f"sample(limit → DE = {defined}) {{}}",
+                               interfaces=[("sample.abi", f"extern sample(limit → DE = {declared})")])
 
     def test_any_matches_an_explicit_list_of_all_clobberable_registers(self):
         compile_source("A entry() clobbers(any) { return 7 }", interfaces=[

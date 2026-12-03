@@ -136,7 +136,7 @@ def share_checked_cleanup(code, checked_exits):
 
 
 def constant_operand(expr, width, resolve):
-    if expr.kind == "int":
+    if expr.kind in ("int", "imm"):
         return Operand("imm", str(expr.value))
     if expr.kind == "unary" and expr.value in ("+", "-", "~"):
         src = resolve(expr.args[0], width)
@@ -258,7 +258,7 @@ class Declarations:
                 raise
         return self.constant_values[name]
 
-    def require_constant(self, expr, cpu, parents=(), *, bindings=None):
+    def require_constant(self, expr, cpu, parents=(), *, bindings=None, uppercase_symbols=False):
         if expr.kind == "name":
             name = expr.value
             if bindings is not None and name in bindings:
@@ -268,10 +268,11 @@ class Declarations:
             layout = self.layout_constant(name, expr.line)
             if layout is not None:
                 return layout
-            if not cpu.register(name.upper()) and name.upper() not in cpu.unsupported_registers:
+            if (not cpu.register(name.upper()) and name.upper() not in cpu.unsupported_registers
+                    and (not uppercase_symbols or name.split(".", 1)[0].isupper())):
                 return Operand("imm", name)
         value = constant_operand(expr, 0, lambda operand, width: self.require_constant(
-            operand, cpu, parents, bindings=bindings))
+            operand, cpu, parents, bindings=bindings, uppercase_symbols=uppercase_symbols))
         if value is None:
             raise ExxError(expr.line, "expected a constant expression")
         return value
@@ -395,15 +396,15 @@ def resolve_parameter_defaults(cpu, proc, declarations):
         if register is None or register.kind != "reg" or param.type_name is not None:
             raise ExxError(default.line, "parameter defaults require an untyped data register")
         try:
-            value = declarations.require_constant(default, cpu)
-            number = int(value.text)
-        except (ExxError, ValueError):
-            raise ExxError(default.line, "parameter default must be a compile-time integer") from None
+            value = declarations.require_constant(default, cpu, uppercase_symbols=True)
+        except ExxError:
+            raise ExxError(default.line, "parameter default must be a constant expression") from None
         try:
             cpu.move(register, value)
         except TargetError as error:
             raise ExxError(default.line, str(error)) from None
-        params.append(replace(param, default=Expr("int", number, (), default.line)))
+        # Keep the resolved immediate independent of aliases in the caller.
+        params.append(replace(param, default=Expr("imm", value.text, (), default.line)))
     return replace(proc, params=tuple(params)) if optional else proc
 
 

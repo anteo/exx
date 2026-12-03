@@ -398,7 +398,8 @@ class CompilerTests(unittest.TestCase):
         for source, diagnostic in (
             ("extern sample(limit → DE = 0, buffer → HL)", "required parameter buffer follows"),
             ("extern sample(limit: u16 = 0)", "require an untyped data register"),
-            ("extern sample(limit → DE = HL)", "must be a compile-time integer"),
+            ("extern sample(limit → DE = HL)", "must be a constant expression"),
+            ("extern sample(buffer → HL, limit → DE = buffer)", "must be a constant expression"),
             ("extern sample(limit → D = 256)", "does not fit in 8 bits"),
             ("type HANDLER(limit → DE = 0)", "procedure types cannot declare parameter defaults"),
             ("extern sample(buffer → HL, limit → DE = 0)\nf() { sample() }", "missing required argument buffer"),

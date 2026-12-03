@@ -45,6 +45,24 @@ poll(ready → Z) { if (ready) update() }
         self.assertIn("print_text:\n    ld de, 0\n    RST8_CALL RST8_CON_WRITE\n    ret\n", assembly)
         self.assertIn("print_bounded:\n    RST8_CALL RST8_CON_WRITE\n    ret\n", assembly)
 
+    def test_imported_macro_uses_assembler_constants_in_defaults(self):
+        abi = """extern (CF, A, DE) write_text(buffer → HL, limit → DE = DEFAULT_LIMIT + 1,
+    mode → A = DEFAULT_MODE) via WRITE_TEXT()
+"""
+        source = """(CF, A, DE) print_text(buffer → HL, DEFAULT_MODE → B) {
+    return write_text(buffer)
+}
+(CF, A, DE) print_bounded(buffer → HL, limit → DE, mode → A) {
+    return write_text(buffer, limit, mode)
+}
+"""
+        module = compile_source(source, interfaces=[("console.abi", abi)])
+        for target in ("asm", "sjasmplus", "z80asm"):
+            with self.subTest(target=target):
+                assembly = emit(module, target)
+                self.assertIn("    ld de, 0 + (DEFAULT_LIMIT + 1)\n    ld a, DEFAULT_MODE\n    WRITE_TEXT\n", assembly)
+                self.assertIn("print_bounded:\n    WRITE_TEXT\n    ret\n", assembly)
+
     def test_macro_calls_check_inputs_outputs_and_clobbers(self):
         declaration = "extern A fetch(index → D) clobbers(BC) via FETCH(rom.target, 8)\n"
         for source, message in (

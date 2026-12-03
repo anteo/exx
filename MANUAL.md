@@ -238,8 +238,10 @@ prepare() clobbers(HL, DE, BC) {
 #### 2.3.1 Default arguments
 
 Write `name → REG = constant` for a trailing parameter in an untyped data
-register. The value must be a compile-time integer that fits the register.
-You can use a literal, a `const` declaration or integer arithmetic. Every
+register. EXX checks that a known integer fits the register. A default can
+also use an assembler constant, as in `mode → A = DEFAULT_MODE`. EXX emits
+the symbol or constant expression as an immediate operand and the assembler
+resolves it. Include the definitions when assembling the output. Every
 parameter after the first default must also supply a default.
 
 ```text
