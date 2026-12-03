@@ -28,6 +28,30 @@ minimum:
     ret
 ```
 
+### Checked calls with cleanup
+
+One `try(CF, A)` can check a chain of calls whose ABI guarantees `CF` and `A`.
+On error, EXX restores the active page before the handler converts the status
+in A to the result in BC.
+
+```exx
+BC draw(config → A, color → E) clobbers(AF) {
+    try(CF, A) {
+        A = read_config(config)
+        keep(preserve_page()) {
+            if (A == 0) A = 1
+            else A = 3
+            selected_page = A
+            draw_frame(A = color)
+        }
+    } else return u16(A)
+    return 0
+}
+```
+
+The example also shows the single-call form `A = try(CF) read_config(config) else return u16(A)`.
+[Complete EXX example](examples/checked_calls.exx) · [asm](tests/golden/asm/checked_calls.asm) · [z80asm](tests/golden/z80asm/checked_calls.asm)
+
 ## Build a module
 
 ### Assembly fragment

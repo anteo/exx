@@ -794,6 +794,46 @@ declared ABI and return to the following instruction. In
 procedure's return sequence. Branches spanning the expansion use the
 long form because its size is unknown.
 
+### Checked calls
+
+`try(CF, A)` selects calls that guarantee both `CF` and `A` in their ABI.
+Additional results are allowed. A selected call that sets `CF` triggers
+an early return by default, including restoration of active `keep` blocks.
+
+```text
+extern (CF, A) clear()
+extern (CF, A, DE) write(buffer → HL)
+
+(CF, A) draw(buffer → HL) clobbers(DE) {
+    try(CF, A) {
+        A = clear()
+        write(buffer)
+    }
+}
+```
+
+In a `try` block, ordinary calls and result assignments are checked when
+their ABI matches the listed results. Other calls execute as usual. An
+inner `try` block uses its own list. `try(CF, A) clear()` checks one call
+and reports an error if its ABI does not match. `try(CF)` requires only
+carry. Results marked `?` do not satisfy the list.
+
+In an assignment for a checked call, the left side can omit `CF` because
+`try` uses it directly. Both `(CF, A, DE) = try(CF, A) write(buffer)` and
+`(A, DE) = try(CF, A) write(buffer)` capture the same register values.
+
+Add `else` to handle the error explicitly. It accepts a statement or block
+after either form of `try`. Execution leaves the `try` at the first matching
+call with carry set. EXX restores nested `keep` blocks and checks that cleanup
+preserves the listed status registers before entering `else`. If the handler
+finishes normally, execution resumes after the whole `try` statement.
+
+```text
+try(CF, A) read_config(config) else return u16(A)
+```
+
+[Complete example](examples/checked_calls.exx)
+
 ### Conditional calls
 
 When a branch only calls a procedure, EXX can emit a conditional `call`.

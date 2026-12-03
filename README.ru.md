@@ -29,6 +29,30 @@ minimum:
     ret
 ```
 
+### Проверка ошибок с восстановлением состояния
+
+Один блок `try(CF, A)` проверяет вызовы, которые гарантируют `CF` и `A` по ABI.
+При ошибке EXX восстанавливает страницу перед тем, как обработчик преобразует
+код из A в результат в BC.
+
+```exx
+BC draw(config → A, color → E) clobbers(AF) {
+    try(CF, A) {
+        A = read_config(config)
+        keep(preserve_page()) {
+            if (A == 0) A = 1
+            else A = 3
+            selected_page = A
+            draw_frame(A = color)
+        }
+    } else return u16(A)
+    return 0
+}
+```
+
+В примере есть и одиночная форма `A = try(CF) read_config(config) else return u16(A)`.
+[Полный пример EXX](examples/checked_calls.exx) · [asm](tests/golden/asm/checked_calls.asm) · [z80asm](tests/golden/z80asm/checked_calls.asm)
+
 ## Сборка модуля
 
 ### Фрагмент для включения в ASM

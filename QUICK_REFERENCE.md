@@ -54,6 +54,12 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
   `return value` and `return (flag, value)` prepare results.
   `return callee(args)` requires matching results. Register-only calls can
   jump directly. Stack calls use `call`, clean up and return.
+- `try(CF, A) callee(args)` returns early on carry. The callee must
+  guarantee both listed outputs. In `try(CF, A) { … }` only calls matching
+  the list get the check. A checked assignment may omit `CF` on the left.
+  Early returns run normal `keep` cleanup.
+- Add `else return u16(A)` or `else { … }` to either `try` form to handle
+  failure explicitly. Cleanup runs for nested `keep` blocks before `else`.
 - For a sole `Z` or `CF` output, `return condition` sets the flag when true.
   `return true` and `return false` give explicit flag values. Include the
   other effects in `clobbers`. `return false` into `Z` uses `A` as scratch.

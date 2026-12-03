@@ -448,6 +448,13 @@ class _Parser:
                 result = self._expression()
             self._expect_statement_end()
             return Stmt("return", token.line, result)
+        if self._accept("try"):
+            results = self._names()
+            if self._accept_after_newlines("{"):
+                body = self._block_contents()
+                handler = self._body() if self._accept_after_newlines("else") else None
+                return Stmt("try_block", token.line, body=body, otherwise=handler, try_results=results)
+            return self._checked_call(token.line, results)
         target = self._expression()
         if target.kind == "call" and target.value == "keep" and self._accept_after_newlines("{"):
             if not target.args or any(arg.kind not in ("name", "call") for arg in target.args):
@@ -466,6 +473,8 @@ class _Parser:
             return Stmt("relocate", token.line, name, target=target)
         if self.token.value in _ASSIGN:
             operator = self._advance().value
+            if operator == "=" and self._accept("try"):
+                return self._checked_call(token.line, self._names(), target)
             value = self._expression()
             self._expect_statement_end()
             return Stmt("assign", token.line, value, target=target, op=operator)
@@ -473,6 +482,18 @@ class _Parser:
             self._expect_statement_end()
             return Stmt(target.kind, token.line, target)
         raise ExxError(token.line, "expected an assignment, binding, relocation, register update, or procedure call")
+
+    def _checked_call(self, line, results, target=None):
+        self._skip_newlines()
+        call = self._expression()
+        if call.kind != "call":
+            raise ExxError(call.line, "try requires a procedure call")
+        handler = None
+        if self._accept_after_newlines("else"):
+            handler = self._body()
+        else:
+            self._expect_statement_end()
+        return Stmt("try_call", line, call, target=target, otherwise=handler, try_results=results)
 
     def _stack_allocation(self) -> Stmt:
         line = self.token.line

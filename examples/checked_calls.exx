@@ -1,0 +1,48 @@
+data selected_page: u8 = 0
+data last_drawn_page: u8 = 0
+
+guard preserve_page() stack(1, saved_page → IX) {
+    save {
+        keep(AF) {
+            A = selected_page
+            saved_page[0] = A
+        }
+    }
+    restore {
+        keep(AF) {
+            A = saved_page[0]
+            selected_page = A
+        }
+    }
+}
+
+(CF, A) read_config(config → A) clobbers(F) {
+    if (config >= 2) return (1, 1)
+    return (0, config)
+}
+
+(CF, A) draw_frame(color → A) clobbers(F) {
+    if (color >= 16) return (1, 2)
+    A = selected_page
+    last_drawn_page = A
+    return (0, 0)
+}
+
+// Convert the status code in A to the caller's result in BC.
+BC draw(config → A, color → E) clobbers(AF) {
+    try(CF, A) {
+        A = read_config(config)
+        keep(preserve_page()) {
+            if (A == 0) A = 1
+            else A = 3
+            selected_page = A
+            draw_frame(A = color)
+        }
+    } else return u16(A)
+    return 0
+}
+
+BC check_config(config → A) clobbers(AF) {
+    A = try(CF) read_config(config) else return u16(A)
+    return 0
+}

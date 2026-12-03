@@ -78,7 +78,7 @@ module.exports = grammar({
     block: $ => seq('{', repeat(choice($._statement, ';')), '}'),
     _statement: $ => choice(
       $.if_statement, $.loop_statement, $.keep_statement, $.stack_statement, $.assembly,
-      $.label, $.goto_statement, $.return_statement, 'break',
+      $.label, $.goto_statement, $.return_statement, $.try_statement, 'break',
       $.assignment, $.binding, $.typed_binding, $.relocation, prec(1, choice($.call, $.prefix_update, $.postfix_update)),
     ),
     _body: $ => prec.right(choice($.block, seq($._statement, optional(';')))),
@@ -97,7 +97,13 @@ module.exports = grammar({
     goto_statement: $ => seq('goto', field('target', $.identifier)),
     return_statement: $ => prec.right(seq('return', optional(choice(
       token.immediate(prec(1, /[ \t]*(\r\n?|\n)/)), $._expression)))),
-    assignment: $ => seq($._expression, $.assignment_operator, $._expression),
+    try_statement: $ => choice($.checked_call, prec.right(seq($.try_contract, $.block,
+      optional(seq('else', field('handler', $._body)))))),
+    checked_call: $ => prec.right(seq($.try_contract, $.call,
+      optional(seq('else', field('handler', $._body))))),
+    try_contract: $ => seq('try', $.name_list),
+    assignment: $ => seq($._expression, choice(seq($.assignment_operator, $._expression),
+      seq('=', $.checked_call))),
     binding: $ => seq($._expression, '→', choice($._location, $.name_list)),
     relocation: $ => seq($._location, '←', field('name', $.identifier)),
     typed_binding: $ => seq(field('name', $.identifier), field('type', $.binding_type), $._location),

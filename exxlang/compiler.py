@@ -85,6 +85,13 @@ class GuardSave:
     area_size: int = 0
 
 
+@dataclass(frozen=True)
+class TryScope:
+    results: frozenset[str]
+    handler: str | None
+    keep_depth: int
+
+
 def parts(cpu, names):
     return frozenset().union(*(cpu.resources(name) for name in names))
 
@@ -99,6 +106,33 @@ def elements(expr):
     if expr is None:
         return ()
     return expr.args if expr.kind == "tuple" else (expr,)
+
+
+def share_checked_cleanup(code, checked_exits):
+    if not checked_exits:
+        return code
+    labels = {ins.operands[0]: index for index, ins in enumerate(code) if ins.mnemonic == "label"}
+    result = []
+    index = 0
+    while index < len(code):
+        branch = code[index]
+        if branch.branch_target in checked_exits:
+            success = labels[branch.branch_target]
+            cleanup = code[index + 1:success - 1]
+            end = success + 1 + len(cleanup)
+            other_cleanup = code[success + 1:end]
+            # The error edge has already proved that restoration preserves CF.
+            # Share a straight-line prefix before testing the flag on either edge.
+            if (cleanup and not code[success - 1].falls_through and cleanup == other_cleanup
+                    and all(ins.falls_through and ins.branch_target is None
+                            and ins.mnemonic not in ("label", "asm", "macro_call") for ins in cleanup)):
+                result.extend(other_cleanup)
+                result.extend((branch, code[success - 1], code[success]))
+                index = end
+                continue
+        result.append(branch)
+        index += 1
+    return result
 
 
 def constant_operand(expr, width, resolve):
@@ -480,6 +514,8 @@ def collect_guards(cpu, declarations, units):
         for stmt in statements:
             if stmt.kind in ("return", "goto", "label", "asm"):
                 raise ExxError(stmt.line, f"{stmt.kind} is not allowed in a guard hook")
+            if stmt.kind in ("try_block", "try_call"):
+                raise ExxError(stmt.line, "try is not allowed in a guard hook")
             if stmt.kind == "keep" and any(arg.kind == "call" for arg in stmt.value.args):
                 raise ExxError(stmt.line, "guard hooks can only keep register pairs")
             validate_hook(stmt.body)
@@ -532,6 +568,8 @@ class Lowering:
         self.scope = ()
         self.guard_constants = {}
         self.guard_site = None
+        self.try_scope = None
+        self.checked_exits = set()
         self.writable = parts(cpu, proc.outputs) | clobbered_parts(cpu, proc.clobbers)
 
     def label(self):
@@ -938,11 +976,18 @@ class Lowering:
             register_args.append((arg, param, self.cpu.register(param.register)))
         return register_args, stack_fragments
 
-    def call(self, expr, targets=None, tail=False):
+    def call(self, expr, targets=None, tail=False, *, try_scope=None, require_match=False):
         alias = self.aliases.get(expr.value)
         signature = self.declarations.procedure_types.get(alias.type_name) if alias is not None else None
         address = self.alias_operand(expr.value, expr.line) if signature is not None else None
         callee = signature or self.symbols.get(expr.value)
+        checked = False
+        if try_scope is not None:
+            guaranteed = frozenset(callee.outputs) - callee.optional_outputs if callee else frozenset()
+            missing = try_scope.results - guaranteed
+            checked = not missing
+            if require_match and missing:
+                raise ExxError(expr.line, f"{expr.value} does not guarantee try results: {', '.join(sorted(missing))}")
         if callee is None and expr.value in self.cpu.load_names:
             if tail or targets is None or len(targets) != 1:
                 raise ExxError(expr.line, f"assign the result of {expr.value} to one register")
@@ -979,7 +1024,10 @@ class Lowering:
         actual = ()
         if targets is not None:
             actual = tuple(self.operand(t, read_alias=False) for t in targets)
-            if actual != tuple(self.cpu.register(o) for o in callee.outputs):
+            expected = tuple(self.cpu.register(o) for o in callee.outputs)
+            if checked and len(actual) < len(expected):
+                expected = tuple(result for result in expected if result.text != "CF")
+            if actual != expected:
                 raise ExxError(expr.line, f"{name} returns ({', '.join(callee.outputs)}); capture the declared locations")
         if tail and (self.proc.outputs != callee.outputs
                      or not callee.optional_outputs.issubset(self.proc.optional_outputs)):
@@ -1006,10 +1054,30 @@ class Lowering:
         self.emit(instruction, expr.line, clobbered_parts(self.cpu, callee.clobbers), **self.alias_effects(actual))
         if cleanup:
             self.target_code(self.cpu.adjust_call_stack(cleanup), expr.line)
+        if checked:
+            self.check_failure(try_scope, expr.line)
         if tail and not jump:
             self.returns(Stmt("return", expr.line))
 
-    def assign(self, stmt):
+    def check_failure(self, scope, line):
+        carry = Expr("name", "CF", (), line)
+        if scope.handler is not None and scope.keep_depth == len(self.kept_words):
+            self.condition(carry, scope.handler, True)
+            return
+
+        success = self.label()
+        self.condition(carry, success, False)
+        if scope.handler is None:
+            self.returns(Stmt("return", line))
+            if self.kept_words and "CF" in self.proc.outputs:
+                self.checked_exits.add(success)
+        else:
+            self.restore_kept(scope.keep_depth, line, parts(self.cpu, scope.results))
+            self.emit(self.cpu.jump(scope.handler), line)
+            self.checked_exits.add(success)
+        self.mark(success, line)
+
+    def assign(self, stmt, *, try_scope=None):
         rhs = stmt.value
         if stmt.target.kind == "bit":
             if stmt.op != "=":
@@ -1018,7 +1086,7 @@ class Lowering:
             self.target_code(self.cpu.bit_store(location, index, self.operand(rhs)), stmt.line, outputs=(location,))
             return
         if rhs.kind == "call" and stmt.op == "=":
-            self.call(rhs, elements(stmt.target))
+            self.call(rhs, elements(stmt.target), try_scope=try_scope)
             return
         if stmt.target.kind == "tuple" and stmt.op == "=" and (
                 (rhs.kind == "binary" and rhs.value in _BINARY)
@@ -1267,9 +1335,11 @@ class Lowering:
     def guard_hook(self, save, statements, line):
         aliases, stack_args, layouts, loops, position = (
             self.aliases, self.stack_args, self.layouts, self.loop_exits, self.position)
+        previous_try = self.try_scope
         self.aliases, self.stack_args, self.layouts, self.loop_exits = {}, {}, {}, []
         self.guard_constants = save.constants
         self.guard_site = (position, line)
+        self.try_scope = None
         try:
             depth = len(self.kept_words)
             if save.buffer is not None:
@@ -1287,6 +1357,7 @@ class Lowering:
                 aliases, stack_args, layouts, loops, position)
             self.guard_constants = {}
             self.guard_site = None
+            self.try_scope = previous_try
 
     def restore_kept(self, depth, line, live=frozenset()):
         for save in reversed(self.kept_words[depth:]):
@@ -1391,6 +1462,33 @@ class Lowering:
         self.emit(Instruction("asm", (block.text,), reads=inputs, writes=outputs, invalidates=clobbers),
                   block.line, **self.alias_effects(written_operands))
 
+    def checked_call_scope(self, stmt):
+        results = stmt.try_results
+        if not results or results[0] != "CF":
+            raise ExxError(stmt.line, "try requires CF as its first contract result")
+        validate_group(self.cpu, results, stmt.line)
+        handler = self.label() if stmt.otherwise is not None else None
+        return TryScope(frozenset(results), handler, len(self.kept_words))
+
+    def emit_try(self, stmt):
+        scope = self.checked_call_scope(stmt)
+        if stmt.kind == "try_call":
+            targets = elements(stmt.target) if stmt.target is not None else None
+            self.call(stmt.value, targets, try_scope=scope, require_match=True)
+        else:
+            previous = self.try_scope
+            self.try_scope = scope
+            self.block(stmt.body)
+            self.try_scope = previous
+
+        if scope.handler is not None:
+            end = self.label()
+            self.emit(self.cpu.jump(end), stmt.line)
+            self.mark(scope.handler, stmt.line)
+            self.block(stmt.otherwise)
+            self.position = stmt.end
+            self.mark(end, stmt.line)
+
     def statement(self, stmt):
         if stmt.kind == "bind":
             for binding in stmt.value:
@@ -1405,7 +1503,7 @@ class Lowering:
         elif stmt.kind == "relocate":
             self.relocate_alias(stmt)
         elif stmt.kind == "assign":
-            self.assign(stmt)
+            self.assign(stmt, try_scope=self.try_scope)
         elif stmt.kind in ("prefix_update", "postfix_update"):
             dst = self.update_location(stmt.value, allow_memory=True)
             self.target_code((self.cpu.step_location(dst, stmt.value.value),), stmt.line, outputs=(dst,))
@@ -1416,7 +1514,9 @@ class Lowering:
         elif stmt.kind == "asm":
             self.assembly(stmt.value)
         elif stmt.kind == "call":
-            self.call(stmt.value)
+            self.call(stmt.value, try_scope=self.try_scope)
+        elif stmt.kind in ("try_call", "try_block"):
+            self.emit_try(stmt)
         elif stmt.kind == "return":
             self.returns(stmt)
         elif stmt.kind == "keep":
@@ -1520,7 +1620,8 @@ class Lowering:
                 continue
             code.append(step.instruction)
         outputs = parts(self.cpu, self.proc.outputs)
-        code = self.cpu.compact(code, writable=self.writable, outputs=outputs)
+        code = self.cpu.compact(share_checked_cleanup(code, self.checked_exits),
+                                writable=self.writable, outputs=outputs)
         return Procedure(self.proc.name, code, self.externals, self.cpu.name, self.proc.start, self.proc.end)
 
 

@@ -25,7 +25,7 @@ _TOKEN = re.compile(
     r"|(?P<punct><<=|>>=|<<|>>|->|→|←|\+\+|--|\|\||&&|==|!=|<=|>=|[&|^+*\-]=|[(){}\[\]*:;,!?+\-.^<>=&|~$])"
 )
 _KEYWORDS = frozenset({"asm", "extern", "type", "clobbers", "via", "if", "else", "do", "while", "repeat", "unroll", "break", "goto", "origin",
-                       "return", "true", "false"})
+                       "return", "try", "true", "false"})
 _CLOSING = {"}": "{", ")": "(", "]": "["}
 
 # Braces inside assembler strings and comments are data. The apostrophe

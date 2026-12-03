@@ -43,10 +43,11 @@ class Stmt:
     value: Expr | AsmBlock | StackAllocation | str | tuple[RegisterBinding, ...] | None = None
     target: Expr | None = None
     body: tuple[Stmt, ...] = ()
-    otherwise: tuple[Stmt, ...] = ()
+    otherwise: tuple[Stmt, ...] | None = ()
     op: str | None = None
     start: int = 0
     end: int = 0
+    try_results: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

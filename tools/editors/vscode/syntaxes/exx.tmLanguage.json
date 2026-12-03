@@ -20,7 +20,7 @@
           "match": "\\b(goto)[ \\t]+([a-zA-Z_]\\w*)",
           "captures": { "1": { "name": "keyword.control.exx" }, "2": { "name": "entity.name.label.exx" } }
         },
-        { "name": "keyword.control.exx", "match": "\\b(?:if|else|do|while|repeat|unroll|break|goto|return)\\b" },
+        { "name": "keyword.control.exx", "match": "\\b(?:if|else|do|while|repeat|unroll|break|goto|return|try)\\b" },
         { "match": "\\b(via)[ \\t]+([a-zA-Z_]\\w*)", "captures": {
           "1": { "name": "keyword.other.exx" },
           "2": { "name": "entity.name.function.macro.exx" }

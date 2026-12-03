@@ -251,6 +251,91 @@ class CompilerTests(unittest.TestCase):
                         }}
                     """)
 
+    def test_try_block_filters_calls_by_guaranteed_results(self):
+        proc, = compile_text("""
+            extern (CF, A) clear()
+            extern (CF, A?) probe()
+            extern (CF, A, DE) write()
+            (CF, A) draw() clobbers(DE) {
+                try(CF, A) {
+                    A = clear()
+                    probe()
+                    write()
+                }
+                A = 7
+            }
+        """)
+        assembly = instructions(proc)
+        for name in ("clear", "write"):
+            self.assertEqual(assembly[assembly.index(("call", (name,))) + 1], ("ret", ("c",)))
+        self.assertEqual(assembly[assembly.index(("call", ("probe",))) + 1], ("call", ("write",)))
+
+    def test_checked_calls_accept_full_capture_or_omit_carry(self):
+        for target in ("A", "(CF, A)"):
+            with self.subTest(target=target):
+                proc, = compile_text("extern (CF, A) clear()\n"
+                                     f"(CF, A) draw() {{ {target} = try(CF) clear(); A = 7 }}")
+                self.assertIn(("ret", ("c",)), instructions(proc))
+
+    def test_explicit_try_rejects_missing_or_optional_results(self):
+        for results in ("CF", "(CF, A?)"):
+            with self.subTest(results=results), self.assertRaisesRegex(ExxError, "does not guarantee try results: A"):
+                compile_text(f"extern {results} clear()\n(CF, A) draw() {{ try(CF, A) clear() }}")
+
+    def test_try_else_requires_cleanup_to_preserve_the_error_contract(self):
+        with self.assertRaisesRegex(ExxError, "keep restoration would overwrite live A"):
+            compile_text("""
+                extern (CF, A) clear()
+                BC draw() clobbers(AF) {
+                    try(CF, A) { keep(AF) { clear() } }
+                    else return u16(A)
+                    return 0
+                }
+            """)
+
+    def test_empty_try_else_continues_after_the_handler(self):
+        proc, = compile_text("""
+            extern (CF, A) clear()
+            A draw() clobbers(F) {
+                try(CF, A) { clear(); A = 7 } else {}
+                A |= 0x80
+            }
+        """)
+        self.assertIn(("or", ("128",)), instructions(proc))
+
+    def test_try_inside_keep_unwinds_the_error_path(self):
+        proc, = compile_text("""
+            extern (CF, A) clear() clobbers(BC, F)
+            (CF, A) draw() clobbers(F) {
+                keep(BC) { try(CF, A) clear() }
+                A = 7
+            }
+        """)
+        assembly = instructions(proc)
+        call = assembly.index(("call", ("clear",)))
+        self.assertEqual(assembly[call + 1:call + 3], [("pop", ("bc",)), ("ret", ("c",))])
+        self.assertEqual(assembly.count(("pop", ("bc",))), 1)
+        with self.assertRaisesRegex(ExxError, "keep restoration would overwrite live A"):
+            compile_text("extern (CF, A) clear()\n(CF, A) draw() { keep(AF) { try(CF, A) clear() }; return (0, 7) }")
+
+    def test_try_keeps_cleanup_separate_when_success_still_has_work(self):
+        proc, = compile_text("""
+            extern (CF, A) clear() clobbers(BC, F)
+            (CF, A) draw() clobbers(F) {
+                try(CF, A) {
+                    keep(BC) {
+                        clear()
+                        B = 7
+                    }
+                } else return
+                A = 5
+            }
+        """)
+        assembly = instructions(proc)
+        self.assertEqual(assembly.count(("pop", ("bc",))), 2)
+        load_b = assembly.index(("ld", ("b", "7")))
+        self.assertEqual(assembly[load_b + 1], ("pop", ("bc",)))
+
     def test_calls_require_explicit_argument_register_moves(self):
         with self.assertRaisesRegex(ExxError, "source expects E, got D"):
             compile_text("""

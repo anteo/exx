@@ -6,7 +6,7 @@
 "bits" @type.builtin
 [ (type_name) (binding_type) ] @type
 
-[ "if" "else" "do" "while" "repeat" "unroll" "break" "goto" "return" "keep"
+[ "if" "else" "do" "while" "repeat" "unroll" "break" "goto" "return" "try" "keep"
   "extern" "type" "data" "field" "layout" "struct" "const" "guard" "save" "restore"
   "origin" "use" "frame" "stack" "clobbers" "asm" "via" ] @keyword
 (clobbers "any" @keyword)
