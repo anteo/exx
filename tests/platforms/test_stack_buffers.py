@@ -67,6 +67,23 @@ class StackBufferTests(unittest.TestCase):
                 self.assertEqual(code.count(("inc", ("sp",))), 2)
                 self.assertEqual(code.count(("pop", ("ix",))), 1)
 
+    def test_large_stack_buffer_moves_sp_and_preserves_return_values(self):
+        code = instructions("""
+            extern (CF, A, BC, DE, HL) collect(buffer → IY)
+            (CF, A, BC, DE, HL) f() {
+                stack(48, sample → IY) { return collect(sample) }
+            }
+        """)
+        tail = code[code.index(("call", ("collect",))) + 1:]
+        self.assertEqual(tail, [
+            ("push", ("af",)), ("push", ("bc",)), ("push", ("de",)), ("push", ("hl",)),
+            ("ld", ("hl", "55")), ("add", ("hl", "sp")), ("ex", ("de", "hl")),
+            ("ld", ("hl", "7")), ("add", ("hl", "sp")), ("ld", ("bc", "8")),
+            ("lddr", ()), ("inc", ("de",)), ("ex", ("de", "hl")), ("ld", ("sp", "hl")),
+            ("pop", ("hl",)), ("pop", ("de",)), ("pop", ("bc",)), ("pop", ("af",)),
+            ("pop", ("iy",)), ("ret", ()),
+        ])
+
     def test_rejects_invalid_size_register_and_lifetime(self):
         for source, diagnostic in (
             ("f() { stack(0, sample → IX) {} }", "size must be in"),

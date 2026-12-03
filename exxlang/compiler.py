@@ -1400,7 +1400,7 @@ class Lowering:
         self.emit(ins, line, keep_slot=save.slot, keep_live=live & self.cpu.resources(save.register.text))
 
     def adjust_stack_area(self, slot, size, line):
-        *prefix, last = self.cpu.adjust_call_stack(-size)
+        *prefix, last = self.cpu.adjust_stack_buffer(-size)
         self.target_code(prefix, line)
         self.emit(last, line, keep_slot=slot, stack_delta=size)
 

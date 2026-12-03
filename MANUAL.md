@@ -2503,6 +2503,10 @@ The block saves and restores the pointer register. It preserves incoming
 flags and releases the bytes on every exit without changing the results.
 A return call inside the block runs before the cleanup.
 
+For guard buffers and ordinary stack blocks, EXX uses a full-width SP
+adjustment when it is shorter than byte-by-byte adjustment. The compact
+sequence preserves registers and flags using eight temporary stack bytes.
+
 ```text
 extern A read_sample(sample → IX) clobbers(IX)
 A sample_status() {

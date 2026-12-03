@@ -252,7 +252,18 @@ def assemble_stack_buffer(directory: Path, sjasmplus: str, z80asm: str) -> None:
     for target, assembler in (("sjasmplus", sjasmplus), ("z80asm", z80asm)):
         if assemble(source, target, assembler, directory / target) != expected:
             raise RuntimeError(f"{target}: incorrectly encoded scoped stack buffer")
-    print("stack buffer: both assemblers produced the expected allocation and cleanup")
+
+    source = directory / "large_guard.exx"
+    source.write_text(
+        "guard scratch() stack(48, bytes → HL) { save {} restore {} }\n"
+        "sample() { keep(scratch()) {} }\n", encoding="utf-8")
+    allocate = bytes.fromhex("f5 c5 d5 e5 21 d0 ff 39 f9 eb 21 30 00 39 01 08 00 ed b0 e1 d1 c1 f1")
+    release = bytes.fromhex("f5 c5 d5 e5 21 37 00 39 eb 21 07 00 39 01 08 00 ed b8 13 eb f9 e1 d1 c1 f1")
+    for target, assembler in (("sjasmplus", sjasmplus), ("z80asm", z80asm)):
+        binary = assemble(source, target, assembler, directory / f"{target}_large")
+        if not binary.startswith(allocate) or not binary.endswith(release + bytes.fromhex("c9")):
+            raise RuntimeError(f"{target}: incorrectly encoded large guard buffer")
+    print("stack buffers: both assemblers produced the expected small and large adjustments")
 
 
 def assemble_decimal_adjust(directory: Path, sjasmplus: str, z80asm: str) -> None:

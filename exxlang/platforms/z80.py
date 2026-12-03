@@ -784,6 +784,11 @@ def compact(code: list[Instruction], *, writable=frozenset(), outputs=frozenset(
             compacted.extend(replace(ins, source_offset=instruction.source_offset,
                                      unroll_iteration=instruction.unroll_iteration) for ins in sequence)
             continue
+        if instruction.mnemonic == "shift_stack_buffer":
+            sequence = _shift_stack_buffer_code(int(instruction.operands[0]))
+            compacted.extend(replace(ins, source_offset=instruction.source_offset,
+                                     unroll_iteration=instruction.unroll_iteration) for ins in sequence)
+            continue
         if instruction.mnemonic != "jp":
             compacted.append(instruction)
             continue
@@ -831,6 +836,44 @@ def _stack_address(reg, offset):
     return load, add
 
 
+_STACK_SHIFT_SAVES = ("AF", "BC", "DE", "HL")
+_STACK_SHIFT_SAVE_BYTES = len(_STACK_SHIFT_SAVES) * STACK_WORD_SIZE
+
+
+def _shift_stack_buffer_code(delta):
+    saved = tuple(register(name) for name in _STACK_SHIFT_SAVES)
+    _, bc, de, hl = saved
+    sp = register("SP")
+    push = tuple(_transfer("push", (reg,))[0] for reg in saved)
+    pop = tuple(_transfer("pop", (reg,))[0] for reg in reversed(saved))
+    exchange, = _transfer("ex", (de, hl))
+    exchange = replace(exchange, encoded_size=1)
+    install = _ld(sp, hl)
+    count = _ld(bc, Operand("imm", str(_STACK_SHIFT_SAVE_BYTES)))
+
+    # Keep both copies of the saved registers at or above SP during the copy.
+    # Allocation installs the lower SP first. Release installs the higher SP last.
+    if delta < 0:
+        offset = delta if delta >= -0x8000 else delta & 0xffff
+        return (*push, *_stack_address(hl, offset), *install, exchange,
+                *_stack_address(hl, -delta), *count, *update_intrinsic("ldir", ()), *pop)
+    last_byte = _STACK_SHIFT_SAVE_BYTES - 1
+    return (*push, *_stack_address(hl, delta + last_byte), exchange,
+            *_stack_address(hl, last_byte), *count, *update_intrinsic("lddr", ()),
+            _inc_dec(de, "inc"), exchange, *install, *pop)
+
+
+def adjust_stack_buffer(delta):
+    distance = abs(delta)
+    if _STACK_SHIFT_SAVE_BYTES <= distance <= 0x10000 - _STACK_SHIFT_SAVE_BYTES:
+        size = sum(ins.encoded_size for ins in _shift_stack_buffer_code(delta))
+        if size < distance:
+            # Analyze the entire move as one SP adjustment. Its scratch
+            # registers and flags have their original values at either end.
+            return (Instruction("shift_stack_buffer", (str(delta),), encoded_size=size),)
+    return adjust_call_stack(delta)
+
+
 def setup_frame(frame, preserve_status):
     # With AF saved, point past it to the saved frame register.
     return _stack_address(frame, STACK_WORD_SIZE if preserve_status else 0)
@@ -873,6 +916,7 @@ class Z80:
     max_stack_call_size = 0x10000 - 2 * STACK_WORD_SIZE
     stack_byte_pair = staticmethod(stack_byte_pair)
     adjust_call_stack = staticmethod(adjust_call_stack)
+    adjust_stack_buffer = staticmethod(adjust_stack_buffer)
     push_call_argument = staticmethod(push_call_argument)
     frame_displacement = staticmethod(frame_displacement)
     setup_frame = staticmethod(setup_frame)
