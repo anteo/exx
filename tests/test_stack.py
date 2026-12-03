@@ -123,6 +123,59 @@ class GuardTests(unittest.TestCase):
                 self.assertEqual(assembly.count("    dec sp\n"), 5)
                 self.assertEqual(assembly.count("    inc sp\n"), 5)
 
+    def test_keep_exposes_guard_buffers_and_restores_nested_pointer(self):
+        source = """
+            extern data message
+            extern (CF, A, DE) write_text(buffer → HL) clobbers(HL, F)
+            guard rom_bytes(const source, const size) stack(size, bytes → HL) {
+                save {
+                    DE = bytes
+                    HL = source
+                    BC = size
+                    ldir(DE, HL, BC)
+                }
+                restore {}
+            }
+            (CF, A, DE) draw() clobbers(BC, HL, F) {
+                keep(rom_bytes(&message, 8) → outer) {
+                    keep(rom_bytes(&message + 1, 6) → inner) {
+                        (CF, A, DE) = write_text(HL = inner)
+                        if (CF) return
+                    }
+                    return write_text(HL = outer)
+                }
+            }
+        """
+        proc, = compile_source(source)
+        code = [ins.mnemonic for ins in proc.instructions]
+        self.assertEqual(code.count("call"), 2)
+        self.assertEqual(code.count("ldir"), 2)
+
+    def test_guard_buffer_binding_errors_and_scope(self):
+        abi = """
+            guard empty() { save {} restore {} }
+            guard scratch() stack(1, bytes → HL) { save {} restore {} }
+        """
+        for body, diagnostic in (
+            ("keep(empty() → text) {}", "has no stack buffer"),
+            ("keep(scratch() → HL) {}", "invalid keep buffer binding"),
+            ("keep(scratch() → text, scratch() → text) {}", "invalid keep buffer binding"),
+            ("keep(scratch() → first, scratch() → second) {}", "already binds a buffer to HL"),
+            ("keep(scratch() → text) {}; A = *text", "unknown name text"),
+        ):
+            with self.subTest(body=body), self.assertRaisesRegex(ExxError, diagnostic):
+                compile_source(abi + f"draw() clobbers(AF) {{ {body} }}")
+
+    def test_exported_buffer_is_released_by_break_and_goto(self):
+        for body in ("while (flag) { keep(scratch() → text) { *text = 1; break } }",
+                     "keep(scratch() → text) { *text = 1; goto done }; done:"):
+            with self.subTest(body=body):
+                proc, = compile_source(
+                    "guard scratch() stack(8, bytes → HL) { save {} restore {} }\n"
+                    f"f(flag → Z) {{ {body} }}")
+                self.assertEqual(sum(ins.mnemonic == "inc" and ins.operands == ("sp",)
+                                     for ins in proc.instructions), 8)
+
     def test_guard_buffer_hooks_balance_their_own_stack_operations(self):
         with self.assertRaisesRegex(ExxError, "manual stack operations must balance"):
             compile_source("""

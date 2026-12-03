@@ -22,6 +22,7 @@
 (procedure_type name: (identifier) @type)
 (guard_declaration name: (identifier) @function)
 (guard_parameter name: (identifier) @variable.parameter)
+(guard_buffer_binding name: (identifier) @variable)
 (call function: (_) @function)
 (parameter name: (identifier) @variable.parameter)
 (flag_result_alias name: (identifier) @variable)

@@ -115,6 +115,8 @@ Check the listing when opcode choice, flags, size or timing matter.
 - `guard map_window(const window) stack(6, snapshot → IX) { … }` reserves
   a separate buffer for each activation. `snapshot` points to the same
   buffer in `save` and `restore`. EXX frees it after `restore`.
+  `keep(map_window(1) → saved) { … }` exposes the pointer as `saved`
+  in the body, using the guard's buffer register.
 - `A = *ptr` loads an indirect byte. `B = ptr[3]` needs IX or IY.
   For a typed register pointer, use `context->field` or `context->outer.inner`.
   A word field loads into BC, DE or HL as two byte operations.

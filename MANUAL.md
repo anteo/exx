@@ -2438,6 +2438,36 @@ at the end of each section and preserves the flags while calculating the
 address. The size is a compile-time integer and may use a guard parameter.
 Within each section, balance any additional pushes and pops.
 
+`keep(guard_call(...) → name) { … }` exposes the pointer in the body under
+a local alias. The alias uses the register declared in the guard's
+`stack(...)` and follows the usual register clobber rules. Use distinct
+registers for multiple buffer bindings in one `keep`. In a nested `keep`,
+the inner guard can reuse the outer pointer register. Leaving the inner
+scope restores its previous value. The pointer remains valid until
+the end of the guard's `restore`, including on early exits.
+
+```exx
+const MESSAGE_LEN = 48
+extern data message
+extern (CF, A, DE) write_text(buffer → HL) clobbers(HL, F)
+
+guard rom_bytes(const source, const size) stack(size, bytes → HL) {
+    save {
+        DE = bytes
+        HL = source
+        BC = size
+        ldir(DE, HL, BC)
+    }
+    restore {}
+}
+
+(CF, A, DE) print_message() clobbers(BC, HL, F) {
+    keep(rom_bytes(&message, MESSAGE_LEN) → text) {
+        return write_text(HL = text)
+    }
+}
+```
+
 ```text
 extern map_save(window → B, snapshot → IX) clobbers(AF, BC, DE, HL)
 extern map_restore(snapshot → IX) clobbers(AF, BC, DE, HL)

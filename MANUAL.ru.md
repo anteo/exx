@@ -2458,6 +2458,36 @@ A draw_with_saved_windows() clobbers(BC, DE, HL, F) {
 известен при трансляции и может зависеть от константного параметра guard.
 Дополнительные `push` и `pop` должны балансироваться внутри каждой секции.
 
+`keep(вызов_guard(...) → имя) { … }` объявляет в теле блока локальный
+алиас указателя на буфер. Он использует регистр из `stack(...)` этого
+guard и подчиняется обычным правилам перезаписи регистров. Для нескольких
+буферов в одном `keep` используйте разные регистры. Во вложенном `keep`
+внутренний guard может занять регистр внешнего указателя. При выходе
+из вложенного блока его прежнее значение восстанавливается. Буфер
+остаётся выделенным до конца `restore`, в том числе при досрочном выходе.
+
+```exx
+const MESSAGE_LEN = 48
+extern data message
+extern (CF, A, DE) write_text(buffer → HL) clobbers(HL, F)
+
+guard rom_bytes(const source, const size) stack(size, bytes → HL) {
+    save {
+        DE = bytes
+        HL = source
+        BC = size
+        ldir(DE, HL, BC)
+    }
+    restore {}
+}
+
+(CF, A, DE) print_message() clobbers(BC, HL, F) {
+    keep(rom_bytes(&message, MESSAGE_LEN) → text) {
+        return write_text(HL = text)
+    }
+}
+```
+
 ```text
 extern map_save(window → B, snapshot → IX) clobbers(AF, BC, DE, HL)
 extern map_restore(snapshot → IX) clobbers(AF, BC, DE, HL)

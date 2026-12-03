@@ -459,7 +459,7 @@ class _Parser:
             return self._checked_call(token.line, results)
         target = self._expression()
         if target.kind == "call" and target.value == "keep" and self._accept_after_newlines("{"):
-            if not target.args or any(arg.kind not in ("name", "call") for arg in target.args):
+            if not target.args or any(arg.kind not in ("name", "call", "guard_binding") for arg in target.args):
                 raise ExxError(token.line, "keep requires register pairs, their aliases or guard calls")
             return Stmt("keep", token.line, target, body=self._block_contents())
         if self._accept("→"):
@@ -634,7 +634,7 @@ class _Parser:
         if token.kind == "name":
             name = self._qualified_name()
             if self._accept("("):
-                args = self._list_tail(self._call_argument)
+                args = self._list_tail(self._keep_argument if name == "keep" else self._call_argument)
                 if name == "u16":
                     if len(args) != 1:
                         raise ExxError(token.line, "u16 expects one byte operand")
@@ -682,6 +682,15 @@ class _Parser:
                 raise ExxError(value.line, "an argument assignment requires a register name")
             return Expr("assign", "=", (value, self._expression()), value.line)
         return value
+
+    def _keep_argument(self) -> Expr:
+        arg = self._call_argument()
+        if not self._accept("→"):
+            return arg
+        if arg.kind != "call":
+            raise ExxError(arg.line, "a keep buffer binding requires a guard call")
+        name = self._expect_name()
+        return Expr("guard_binding", name.value, (arg,), name.line)
 
     def _list_tail(self, item=None):
         item = item or self._expression

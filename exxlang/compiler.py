@@ -83,6 +83,7 @@ class GuardSave:
     constants: dict[str, Operand]
     buffer: RegisterAlias | None = None
     area_size: int = 0
+    pointer_save: StackSave | None = None
 
 
 @dataclass(frozen=True)
@@ -517,7 +518,7 @@ def collect_guards(cpu, declarations, units):
                 raise ExxError(stmt.line, f"{stmt.kind} is not allowed in a guard hook")
             if stmt.kind in ("try_block", "try_call"):
                 raise ExxError(stmt.line, "try is not allowed in a guard hook")
-            if stmt.kind == "keep" and any(arg.kind == "call" for arg in stmt.value.args):
+            if stmt.kind == "keep" and any(arg.kind != "name" for arg in stmt.value.args):
                 raise ExxError(stmt.line, "guard hooks can only keep register pairs")
             validate_hook(stmt.body)
             validate_hook(stmt.otherwise)
@@ -1279,21 +1280,39 @@ class Lowering:
 
     def keep(self, stmt):
         depth = len(self.kept_words)
+        bindings = {}
         for arg in stmt.value.args:
-            if arg.kind == "call":
+            if arg.kind == "guard_binding":
+                name = arg.value
+                if (name in bindings or name in self.aliases or name in self.stack_args
+                        or name in self.guard_constants or self.cpu.resources(name)):
+                    raise ExxError(arg.line, f"invalid keep buffer binding {name}")
+                call, = arg.args
+                saved = self.save_guard(call, require_buffer=True)
+                reg = saved.buffer.register
+                if any(alias.register == reg for alias in bindings.values()):
+                    raise ExxError(arg.line, f"keep already binds a buffer to {reg}")
+                alias = self.register_alias(name, reg, None)
+                self.prepare_stack_pointer(alias, self.cpu.setup_guard_buffer(self.cpu.register(reg)), arg.line)
+                pointer_save = self.kept_words.pop()
+                self.kept_words[-1] = replace(saved, pointer_save=pointer_save)
+                bindings[name] = alias
+            elif arg.kind == "call":
                 self.save_guard(arg)
             else:
                 self.save_word(self.operand(arg, read_alias=False), arg.line)
-        self.block(stmt.body)
+        self.block(stmt.body, bindings=bindings.values())
         self.position = stmt.end
         self.restore_kept(depth, stmt.line)
         del self.kept_words[depth:]
 
-    def save_guard(self, call):
+    def save_guard(self, call, *, require_buffer=False):
         declaration = self.declarations.guards.get(call.value)
         if declaration is None:
             raise ExxError(call.line, f"unknown guard {call.value}")
         guard, source = declaration
+        if require_buffer and guard.buffer is None:
+            raise ExxError(call.line, f"guard {guard.name} has no stack buffer to bind")
         if len(call.args) != len(guard.params):
             raise ExxError(call.line, f"guard {guard.name} expects {len(guard.params)} arguments")
         constants = {}
@@ -1311,6 +1330,7 @@ class Lowering:
         self.guard_hook(saved, guard.save, call.line)
         self.guard_boundary("save_end", saved, call.line)
         self.kept_words.append(saved)
+        return saved
 
     def guard_buffer(self, save):
         size = save.declaration.buffer.size
@@ -1346,7 +1366,7 @@ class Lowering:
             if save.buffer is not None:
                 reg = self.cpu.register(save.buffer.register)
                 self.prepare_stack_pointer(save.buffer, self.cpu.setup_guard_buffer(reg), line)
-            self.block(statements, alias=save.buffer)
+            self.block(statements, bindings=(save.buffer,) if save.buffer is not None else ())
             if save.buffer is not None:
                 self.restore_kept(depth, line)
                 self.kept_words.pop()
@@ -1363,17 +1383,21 @@ class Lowering:
     def restore_kept(self, depth, line, live=frozenset()):
         for save in reversed(self.kept_words[depth:]):
             if isinstance(save, GuardSave):
+                if save.pointer_save is not None:
+                    self.restore_word(save.pointer_save, line, live)
                 self.guard_boundary("restore_start", save, line, live)
                 self.guard_hook(save, save.declaration.restore, line)
                 if save.buffer is not None:
                     self.adjust_stack_area(save.slot, -save.area_size, line)
                 self.guard_boundary("restore_end", save, line, live)
                 continue
-            slot, reg = save.slot, save.register
-            if save.area_size:
-                self.adjust_stack_area(slot, -save.area_size, line)
-            ins, = self.cpu.update_intrinsic("pop", (reg,))
-            self.emit(ins, line, keep_slot=slot, keep_live=live & self.cpu.resources(reg.text))
+            self.restore_word(save, line, live)
+
+    def restore_word(self, save, line, live):
+        if save.area_size:
+            self.adjust_stack_area(save.slot, -save.area_size, line)
+        ins, = self.cpu.update_intrinsic("pop", (save.register,))
+        self.emit(ins, line, keep_slot=save.slot, keep_live=live & self.cpu.resources(save.register.text))
 
     def adjust_stack_area(self, slot, size, line):
         *prefix, last = self.cpu.adjust_call_stack(-size)
@@ -1407,16 +1431,15 @@ class Lowering:
         self.emit(install, stmt.line, keep_slot=save.slot, stack_delta=size)
         self.kept_words[depth] = replace(save, area_size=size)
 
-        self.block(stmt.body, alias=alias)
+        self.block(stmt.body, bindings=(alias,))
         self.position = stmt.end
         self.restore_kept(depth, stmt.line)
         self.kept_words.pop()
 
-    def block(self, statements, *, alias=None):
+    def block(self, statements, *, bindings=()):
         outer = self.aliases
         self.aliases = dict(outer)
-        if alias is not None:
-            self.aliases[alias.name] = alias
+        self.aliases.update((alias.name, alias) for alias in bindings)
         self.scope += (id(statements),)
         for stmt in statements:
             try:
