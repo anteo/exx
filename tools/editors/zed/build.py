@@ -77,8 +77,21 @@ def install():
     try:
         installed.symlink_to(EXTENSION, target_is_directory=True)
     except FileExistsError:
-        if not installed.is_symlink() or installed.resolve() != EXTENSION:
-            sys.exit(f"A different EXX extension is installed at {installed}.")
+        conflict = f"A different EXX extension is installed at {installed}."
+        if not installed.is_symlink():
+            sys.exit(conflict)
+        target = installed.resolve()
+        if target != EXTENSION:
+            try:
+                target.stat()
+            except FileNotFoundError:
+                # Replace a dangling dev-extension link left by a moved checkout.
+                with TemporaryDirectory(dir=installed.parent) as directory:
+                    link = Path(directory) / installed.name
+                    link.symlink_to(EXTENSION, target_is_directory=True)
+                    link.replace(installed)
+            else:
+                sys.exit(conflict)
     os.utime(installed.parent)
     print(f"Registered Zed EXX extension at {installed}. Restart Zed if already open.")
 
