@@ -1265,6 +1265,13 @@ exx__choose_1:
     ret
 ```
 
+For both `asm` and `z80asm`, EXX emits `jr` for unconditional jumps and jumps
+on `Z`, `NZ`, `C`, or `NC` when the destination is −128 to +127 bytes from
+the end of the instruction. The same rule applies to tail jumps within a
+module. EXX emits `jp` for longer jumps, other conditions, external
+destinations, and jumps across raw assembly blocks. Instructions inside
+`asm` pass through verbatim.
+
 <a name="pre-test-loops"></a>
 
 ### 3.7 Pre-test loops

@@ -287,16 +287,6 @@ Select an EXX file in Finder and press Space.
 To build the app separately, run `make quicklook`. The signed app is in
 `build/quicklook/`.
 
-## Automatic branch selection
-
-For both `asm` and `z80asm`, EXX emits `jr` for unconditional jumps and for
-`Z`, `NZ`, `C`, or `NC` when the destination is −128 to +127 bytes from the
-end of the instruction. This also applies to a tail jump to another procedure
-in the same module. Other conditions, external destinations, and jumps across
-a raw assembly block use `jp`. Instructions written inside `asm` pass through verbatim.
-
-[Conditional branch example](MANUAL.md#conditional-branching)
-
 ## Complete examples
 
 - [inline_asm.exx](examples/inline_asm.exx) — hexadecimal lookup table and inline assembly with register effects. [asm](tests/golden/asm/inline_asm.asm) · [z80asm](tests/golden/z80asm/inline_asm.asm)
