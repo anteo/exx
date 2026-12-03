@@ -61,6 +61,16 @@ class ParserTests(unittest.TestCase):
             parse("f() {\n (left, right) → B\n}")
         self.assertEqual(error.exception.line, 2)
 
+    def test_for_header_separators_and_clauses(self):
+        proc, = parse("f() { for (\ninit();\nA < 4;\n++A\n) tick() }").procs
+        loop, = proc.body
+        self.assertEqual((loop.kind, loop.for_init.kind, loop.value.value, loop.for_step.kind),
+                         ("for", "call", "<", "prefix_update"))
+        with self.assertRaisesRegex(ExxError, "expected ';'"):
+            parse("f() { for (A = 0; A < 4) {} }")
+        with self.assertRaisesRegex(ExxError, "in the for header"):
+            parse("f() { for (A < 4;;) {} }")
+
     def test_typed_binding_and_labels(self):
         proc, = parse("f() { start: A = 1; next:\n name → IY; surface: VIDEO.SURFACE → IY }").procs
         start, assignment, next_label, ordinary, typed = proc.body

@@ -24,7 +24,7 @@ _TOKEN = re.compile(
     r"|(?P<int>0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)"
     r"|(?P<punct><<=|>>=|<<|>>|->|→|←|\+\+|--|\|\||&&|==|!=|<=|>=|[&|^+*\-]=|[(){}\[\]*:;,!?+\-.^<>=&|~$])"
 )
-_KEYWORDS = frozenset({"asm", "extern", "type", "clobbers", "via", "if", "else", "do", "while", "repeat", "unroll", "break", "goto", "origin",
+_KEYWORDS = frozenset({"asm", "extern", "type", "clobbers", "via", "if", "else", "do", "while", "for", "repeat", "unroll", "break", "goto", "origin",
                        "return", "try", "true", "false"})
 _CLOSING = {"}": "{", ")": "(", "]": "["}
 

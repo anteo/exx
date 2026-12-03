@@ -1547,11 +1547,14 @@ class Lowering:
             self.emit(self.cpu.jump(end), stmt.line)
         elif stmt.kind == "unroll":
             self.unroll(stmt)
-        elif stmt.kind in ("while", "do", "repeat"):
+        elif stmt.kind in ("while", "do", "repeat", "for"):
+            if stmt.for_init is not None:
+                self.statement(stmt.for_init)
             start, end = self.label(), self.label()
             self.mark(start, stmt.line)
-            if stmt.kind == "while":
-                self.condition(stmt.value, end, False)
+            if stmt.kind in ("while", "for"):
+                if stmt.value is not None:
+                    self.condition(stmt.value, end, False)
                 back_edge = self.cpu.jump(start)
             elif stmt.kind == "repeat":
                 counter = self.operand(stmt.value, read_alias=False)
@@ -1566,6 +1569,8 @@ class Lowering:
                 self.read_alias(counter, stmt.line)
                 self.target_code((back_edge,), stmt.line, outputs=(counter,))
             else:
+                if stmt.for_step is not None:
+                    self.statement(stmt.for_step)
                 self.emit(back_edge, stmt.line)
             self.mark(end, stmt.line)
         else:

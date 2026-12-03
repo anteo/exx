@@ -52,11 +52,12 @@
   - [3.5 Short-circuit conditions](#short-circuit-conditions)
   - [3.6 Conditional branching](#conditional-branching)
   - [3.7 Pre-test loops](#pre-test-loops)
-  - [3.8 Post-test loops](#post-test-loops)
-  - [3.9 Counted loops](#counted-loops)
-  - [3.10 Compile-time unrolling](#compile-time-unrolling)
-  - [3.11 Early loop exit](#early-loop-exit)
-  - [3.12 Local labels and goto](#local-labels-and-goto)
+  - [3.8 For loops](#for-loops)
+  - [3.9 Post-test loops](#post-test-loops)
+  - [3.10 Counted loops](#counted-loops)
+  - [3.11 Compile-time unrolling](#compile-time-unrolling)
+  - [3.12 Early loop exit](#early-loop-exit)
+  - [3.13 Local labels and goto](#local-labels-and-goto)
 - [4. Memory and symbols](#memory-and-symbols)
   - [4.1 Byte pointers](#byte-pointers)
   - [4.2 Word loads through HL](#word-loads-through-hl)
@@ -1297,9 +1298,43 @@ exx__example_1:
 exx__example_2:
 ```
 
+<a name="for-loops"></a>
+
+### 3.8 For loops
+
+`for (initializer; condition; step)` runs the initializer once, tests the
+condition before each iteration, and runs the step after the body. The
+initializer and step each accept one assignment, increment, decrement, or
+call. Any clause can be empty. An empty condition is always true, and
+`break` exits the loop immediately.
+
+```exx
+HL fill(dst → HL) clobbers(AF, B) {
+    for (B = 0; (A = B) < 4; ++B) {
+        *dst = A
+        ++dst
+    }
+}
+```
+
+```asm
+fill:
+    ld b, 0
+exx__fill_1:
+    ld a, b
+    cp 4
+    jr nc, exx__fill_2
+    ld (hl), a
+    inc hl
+    inc b
+    jr exx__fill_1
+exx__fill_2:
+    ret
+```
+
 <a name="post-test-loops"></a>
 
-### 3.8 Post-test loops
+### 3.9 Post-test loops
 
 `do { … } while (condition)` executes the body once before testing. The
 condition can use flags produced at the end of the body. Here each iteration
@@ -1332,7 +1367,7 @@ exx__tab_1:
 
 <a name="counted-loops"></a>
 
-### 3.9 Counted loops
+### 3.10 Counted loops
 
 `repeat` runs the body, then decrements B using `djnz`, preserving flags for the loop test. An
 initial zero gives 256 iterations if the body leaves B alone. If the loop head is out of
@@ -1358,7 +1393,7 @@ exx__example_1:
 
 <a name="compile-time-unrolling"></a>
 
-### 3.10 Compile-time unrolling
+### 3.11 Compile-time unrolling
 
 `unroll (count) { … }` expands a block at translation time. The count is a
 nonnegative integer expression known to EXX. Zero skips the block. Each
@@ -1387,7 +1422,7 @@ also appear separately. The expansion needs no counter or loop branch.
 
 <a name="early-loop-exit"></a>
 
-### 3.11 Early loop exit
+### 3.12 Early loop exit
 
 `break` exits the innermost loop. Here a zero byte exits before either HL or B changes.
 
@@ -1410,7 +1445,7 @@ exx__example_2:
 
 <a name="local-labels-and-goto"></a>
 
-### 3.12 Local labels and goto
+### 3.13 Local labels and goto
 
 Use a label and `goto` for a shared exit or a local back edge. A jump can
 stay in its block or go to an enclosing block in the same procedure.

@@ -437,6 +437,8 @@ class _Parser:
             return Stmt("asm", token.line, self._assembly())
         if token.value in {"if", "while", "do", "repeat", "unroll"}:
             return self._control()
+        if self._accept("for"):
+            return self._for_loop(token.line)
         if token.value == "stack" and self.tokens[self.index + 1].value == "(":
             return self._stack_allocation()
         if self._accept("break"):
@@ -471,17 +473,44 @@ class _Parser:
             name = self._expect_name().value
             self._expect_statement_end()
             return Stmt("relocate", token.line, name, target=target)
+        if self.token.value == "=" and self.tokens[self.index + 1].value == "try":
+            self._advance()
+            self._advance()
+            return self._checked_call(token.line, self._names(), target)
+        operation = self._operation(target, token.line)
+        if operation is None:
+            raise ExxError(token.line, "expected an assignment, binding, relocation, register update, or procedure call")
+        self._expect_statement_end()
+        return operation
+
+    def _operation(self, target, line) -> Stmt | None:
         if self.token.value in _ASSIGN:
             operator = self._advance().value
-            if operator == "=" and self._accept("try"):
-                return self._checked_call(token.line, self._names(), target)
             value = self._expression()
-            self._expect_statement_end()
-            return Stmt("assign", token.line, value, target=target, op=operator)
+            return Stmt("assign", line, value, target=target, op=operator)
         if target.kind in ("call", "prefix_update", "postfix_update"):
-            self._expect_statement_end()
-            return Stmt(target.kind, token.line, target)
-        raise ExxError(token.line, "expected an assignment, binding, relocation, register update, or procedure call")
+            return Stmt(target.kind, line, target)
+        return None
+
+    def _for_clause(self, separator) -> Stmt | None:
+        if self._accept(separator):
+            return None
+        token = self.token
+        operation = self._operation(self._expression(), token.line)
+        if operation is None:
+            raise ExxError(token.line, "expected an assignment, update, or call in the for header")
+        self._expect(separator)
+        return operation
+
+    def _for_loop(self, line) -> Stmt:
+        self._expect("(")
+        initializer = self._for_clause(";")
+        condition = None
+        if not self._accept(";"):
+            condition = self._expression()
+            self._expect(";")
+        step = self._for_clause(")")
+        return Stmt("for", line, condition, body=self._body(), for_init=initializer, for_step=step)
 
     def _checked_call(self, line, results, target=None):
         self._skip_newlines()

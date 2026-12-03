@@ -141,6 +141,31 @@ class MemoryTests(unittest.TestCase):
                 compile_source(decl, interfaces=[("defs.abi", "extern handler()\nfield CTX.ptr: u16")])
 
 
+class ForTests(unittest.TestCase):
+    def test_initializer_condition_and_step(self):
+        code = instructions("""HL f(dst → HL) clobbers(AF, B) {
+            for (B = 0; (A = B) < 4; B++) {
+                *dst = A
+                ++dst
+            }
+        }""")
+        self.assertEqual(code, [
+            ("ld", ("b", "0")), ("label", ("exx__f_1",)),
+            ("ld", ("a", "b")), ("cp", ("4",)), ("jr", ("nc", "exx__f_2")),
+            ("ld", ("(hl)", "a")), ("inc", ("hl",)), ("inc", ("b",)),
+            ("jr", ("exx__f_1",)), ("label", ("exx__f_2",)), ("ret", ()),
+        ])
+
+    def test_break_restores_kept_registers_and_skips_step(self):
+        code = instructions("f() { for (;; ++B) { keep(DE) { E = 3; break } } }")
+        self.assertEqual(code, [("push", ("de",)), ("ld", ("e", "3")), ("pop", ("de",)), ("ret", ())])
+        self.assertEqual(instructions("f() { for (;;) break }"), [("ret", ())])
+
+    def test_condition_checks_the_first_iteration(self):
+        with self.assertRaisesRegex(ExxError, "A unavailable"):
+            instructions("A f(ready → Z) { for (; ready;) { A = 1; break } }")
+
+
 class RepeatTests(unittest.TestCase):
     def test_post_test_loop_preserves_flags(self):
         code = instructions("CF f(c → CF) clobbers(B) {B = 0; repeat (B) {}; return c}")

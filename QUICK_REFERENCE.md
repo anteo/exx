@@ -81,6 +81,7 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
 | Branch on a flag | `if (CF) return` or `if (!Z) { … }`. Test the flag directly after its producer. |
 | Compare unsigned bytes | `if (A < E) …` or `if ((A = value) == 5) …`. An operand must be A or its alias. `if (!A)` tests zero. |
 | Walk a loop | `while (condition) { … }` tests first. `do { … } while (condition)` runs the body first. `repeat(B)` emits DJNZ semantics, including the initial-zero case. `break` exits the innermost loop. A local `name:` can be reached with `goto name`. |
+| Initialize, test, and advance a counter | `for (B = 0; (A = B) < 4; ++B) { … }` tests before the first iteration. The step runs after the body. A missing condition is always true. |
 | Unroll a block | `unroll (7) { … }` expands a block at translation time. Use a nonnegative constant expression. Matching instruction sequences may be rendered with `DUP`/`EDUP` or `REPT`/`ENDR`. |
 | Move or update a value | `A = value`, `++row`, `A = row++`, `HL += DE`, `IY += (DE = OFFSET + BASE)`. Nested assignment makes the scratch register explicit. A postfix result needs a separate destination register. |
 | Extend a byte to a word | `HL = u16(A)` clears H and puts A in L. `HL = u16(A) + BC` extends the byte before adding the register pair. |

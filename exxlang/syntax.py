@@ -48,6 +48,8 @@ class Stmt:
     start: int = 0
     end: int = 0
     try_results: tuple[str, ...] = ()
+    for_init: Stmt | None = None
+    for_step: Stmt | None = None
 
 
 @dataclass(frozen=True)
