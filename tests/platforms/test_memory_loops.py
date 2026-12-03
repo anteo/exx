@@ -122,6 +122,29 @@ class MemoryTests(unittest.TestCase):
             instructions("HL f(byte → B) clobbers(BC, CF, HF, N) "
                          "{ HL = u16(byte) + (BC = OFFSET) }")
 
+    def test_zero_extend_byte_into_word_field(self):
+        layout = "struct ENTRY { status: u8, value: u16 }\n"
+        code = instructions(layout + "CF f(row: ENTRY → IX, carry → CF, byte → B) "
+                            "{ row->value = u16(byte); return carry }")
+        self.assertEqual(code, [("ld", ("(ix + 1)", "b")), ("ld", ("(ix + 1 + 1)", "0")),
+                                ("ret", ())])
+        code = instructions(layout + "A f(row: ENTRY → IX, device: ENTRY → IY) "
+                            "{ row->value = u16(A = device->status) }")
+        self.assertEqual(code, [("ld", ("a", "(iy + 0)")), ("ld", ("(ix + 1)", "a")),
+                                ("ld", ("(ix + 1 + 1)", "0")), ("ret", ())])
+        with self.assertRaisesRegex(ExxError, "u16 requires a byte register"):
+            instructions(layout + "f(row: ENTRY → IX) { row->value = u16(row->status) }")
+        with self.assertRaisesRegex(ExxError, "indexed u16 field"):
+            instructions(layout + "f(row: ENTRY → IX, byte → A) { row->status = u16(byte) }")
+
+    def test_zero_extend_assignment_checks_register_effects(self):
+        layout = "field CTX.word: u16\n"
+        with self.assertRaisesRegex(ExxError, "undeclared clobber.*A"):
+            instructions(layout + "f(row: CTX → IX) { row->word = u16(A = row->byte) }")
+        with self.assertRaisesRegex(ExxError, "overwrites the left operand or destination address"):
+            instructions(layout + "extern A read() clobbers(IX)\n"
+                         "f(row: CTX → IX) clobbers(A, IX) { row->word = u16(A = read()) }")
+
     def test_copy_subtract_and_test_register_pairs(self):
         code = instructions("HL f(size → BC, skip → DE) clobbers(A, F) {"
                             "HL = size; HL -= skip; if (!(A = H | L)) return HL; return size }")

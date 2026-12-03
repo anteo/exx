@@ -248,6 +248,8 @@ def _field_word_move(dst, src):
     high = Operand("mem", memory.text + " + 1", 8)
     if value.kind == "reg" and value.text in DATA_PAIRS:
         lo, hi = register(value.text[1]), register(value.text[0])
+    elif store and value.kind == "zero_extended_byte":
+        lo, hi = register(value.text), Operand("imm", "0")
     elif store and value.kind == "imm":
         _validate_immediate(value, 16)
         number = _literal(value.text)
@@ -262,15 +264,6 @@ def _field_word_move(dst, src):
 
 def move(dst: Operand, src: Operand) -> tuple[Instruction, ...]:
     _require_writable(dst)
-    if src.kind == "zero_extended_byte":
-        if dst.kind != "reg" or dst.text not in DATA_PAIRS:
-            raise TargetError("assign a u16 conversion to BC, DE or HL")
-        low, high = register(dst.text[1]), register(dst.text[0])
-        value = register(src.text)
-        clear, = _ld(high, Operand("imm", "0"))
-        if low == value:
-            return (replace(clear, reads=resources(low.text), writes=resources(dst.text)),)
-        return _ld(low, value) + (clear,)
     if src.kind == "mem" and src.width == 16 and src.text == "HL":
         if dst.kind != "reg" or dst.text not in ("BC", "DE"):
             raise TargetError("a word load through HL needs BC or DE to preserve the pointer")
@@ -280,6 +273,15 @@ def move(dst: Operand, src: Operand) -> tuple[Instruction, ...]:
     for operand in (dst, src):
         if operand.kind == "mem" and operand.width == 16 and _indirect(operand)[0] in INDEX_REGISTERS:
             return _field_word_move(dst, src)
+    if src.kind == "zero_extended_byte":
+        if dst.kind != "reg" or dst.text not in DATA_PAIRS:
+            raise TargetError("assign a u16 conversion to BC, DE, HL or an indexed u16 field")
+        low, high = register(dst.text[1]), register(dst.text[0])
+        value = register(src.text)
+        clear, = _ld(high, Operand("imm", "0"))
+        if low == value:
+            return (replace(clear, reads=resources(low.text), writes=resources(dst.text)),)
+        return _ld(low, value) + (clear,)
     if dst == src and dst.kind in ("reg", "flag"):
         return ()
     if dst.kind == "flag":

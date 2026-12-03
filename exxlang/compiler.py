@@ -786,6 +786,8 @@ class Lowering:
         raise ExxError(expr.line, "this expression needs an explicit destination register")
 
     def value_operand(self, expr, width=0, preserve=frozenset()):
+        if expr.kind == "zero_extend" and expr.args[0].kind == "assign":
+            return self.cpu.zero_extend(self.value_operand(expr.args[0], 8, preserve))
         if expr.kind not in ("assign", "prefix_update"):
             return self.operand(expr, width)
         start = len(self.steps)

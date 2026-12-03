@@ -1966,6 +1966,26 @@ widen:
     ret
 ```
 
+`u16(byte)` также можно записать в поле слова через IX или IY. EXX записывает
+байт по смещению поля и ноль в следующий байт. В правой части присваивания
+`u16(A = source->status)` сначала выполняет явную запись в A. Преобразование
+и запись используют только этот байтовый регистр и сохраняют флаги.
+
+```exx
+field ROW.status: u16
+copy_status(row: ROW → IX, source: DEVICE → IY) clobbers(A) {
+    row->status = u16(A = source->status)
+}
+```
+
+```asm
+copy_status:
+    ld a, (iy + DEVICE.status)
+    ld (ix + ROW.status), a
+    ld (ix + ROW.status + 1), 0
+    ret
+```
+
 <a name="арифметика-регистровых-пар"></a>
 
 ### 5.9 Арифметика регистровых пар

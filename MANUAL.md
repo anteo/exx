@@ -1949,6 +1949,26 @@ widen:
     ret
 ```
 
+A word field addressed through IX or IY also accepts `u16(byte)`. EXX
+stores the byte at the field offset and zero at the next byte. In an
+assignment, `u16(A = source->status)` first evaluates the explicit assignment
+to A. The conversion and store use only that byte register and preserve flags.
+
+```exx
+field ROW.status: u16
+copy_status(row: ROW → IX, source: DEVICE → IY) clobbers(A) {
+    row->status = u16(A = source->status)
+}
+```
+
+```asm
+copy_status:
+    ld a, (iy + DEVICE.status)
+    ld (ix + ROW.status), a
+    ld (ix + ROW.status + 1), 0
+    ret
+```
+
 <a name="register-pair-arithmetic"></a>
 
 ### 5.9 Register-pair arithmetic
