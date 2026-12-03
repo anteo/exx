@@ -3,6 +3,7 @@
   "scopeName": "source.exx",
   "patterns": [
     { "include": "#assembly" },
+    { "include": "#clobbers-any" },
     { "include": "#exx" }
   ],
   "repository": {
@@ -25,10 +26,6 @@
           "1": { "name": "keyword.other.exx" },
           "2": { "name": "entity.name.function.macro.exx" }
         } },
-        { "match": "\\b(clobbers)[ \\t]*\\([ \\t]*(any)[ \\t]*\\)", "captures": {
-          "1": { "name": "keyword.other.exx" },
-          "2": { "name": "keyword.other.exx" }
-        } },
         { "name": "keyword.other.exx", "match": "\\b(?:extern|type|data|field|clobbers|keep|asm|via)\\b" },
         { "name": "keyword.other.exx", "match": "\\b(?:guard(?=[ \\t]+[a-zA-Z_])|(?:save|restore)(?=[ \\t]*\\{))" },
         { "name": "keyword.other.exx", "match": "\\b(?:origin\\b|(?:layout|struct|const)(?=[ \\t]+[a-zA-Z_]|[ \\t]*\\{)|frame(?=[ \\t]*\\()|stack(?=[ \\t]*[\\[(]))" },
@@ -47,6 +44,13 @@
         { "name": "keyword.operator.exx", "match": "→|←|->|\\+\\+|--|<<=?|>>=?|&&|\\|\\||[=!<>+&|^*\\-]=?|[~$]" },
         { "name": "punctuation.separator.exx", "match": "[.,:;]" }
       ]
+    },
+    "clobbers-any": {
+      "match": "\\b(clobbers)[ \\t]*\\([ \\t]*(any)[ \\t]*\\)",
+      "captures": {
+        "1": { "name": "keyword.other.exx" },
+        "2": { "name": "keyword.other.exx" }
+      }
     },
     "procedure-results": {
       "match": "^[ \\t]*(?:(extern|type)[ \\t]+)?((?:(?:AF|BC|DE|HL)'|[A-Z][A-Z_0-9]*)[?]?|\\([ \\t]*(?:(?:AF|BC|DE|HL)'|[A-Z][A-Z_0-9]*)[?]?(?:[ \\t]*,[ \\t]*(?:(?:AF|BC|DE|HL)'|[A-Z][A-Z_0-9]*)[?]?)+[ \\t]*\\))(?=[ \\t]+[a-zA-Z_]\\w*[ \\t]*\\()",
