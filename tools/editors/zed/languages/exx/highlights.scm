@@ -33,11 +33,12 @@
 (label name: (identifier) @label)
 (goto_statement target: (identifier) @label)
 
+; Identifier ranges can include horizontal whitespace before the name.
 ((identifier) @constant
-  (#match? @constant "^[A-Z][A-Z0-9_]+$"))
+  (#match? @constant "^[[:blank:]]*[A-Z][A-Z0-9_]+$"))
 (shadow_pair) @variable.special
 ((identifier) @variable.special
-  (#match? @variable.special "^(AF|BC|DE|HL|[A-FHL]|CF|Z|S|PV|HF|N|IX|IY|SP)$"))
+  (#match? @variable.special "^[[:blank:]]*(AF|BC|DE|HL|[A-FHL]|CF|Z|S|PV|HF|N|IX|IY|SP)$"))
 
 ((assembly_word) @variable.special
   (#match? @variable.special "(?i)^((af|bc|de|hl)'?|ix[hl]?|iy[hl]?|sp|[abcdefhilr])$"))
