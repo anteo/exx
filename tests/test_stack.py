@@ -40,6 +40,34 @@ class GuardTests(unittest.TestCase):
         """, interfaces=self.interface), "asm")
         self.assertIn("call paint\n    pop de\n    push af\n    ld b, 1\n    call write_window\n    pop af\n    ret", assembly)
 
+    def test_guard_substitutes_symbolic_addresses_in_both_hooks(self):
+        interface = [("context.abi", """
+            guard context_copy(const context, const snapshot) {
+                save { HL = context; DE = snapshot }
+                restore { HL = snapshot; DE = context }
+            }
+        """)]
+        proc, = compile_source("""
+            draw() clobbers(HL, DE) {
+                keep(context_copy(CONTEXT, SNAPSHOT + 2)) { return }
+            }
+        """, interfaces=interface)
+        loads = [ins.operands for ins in proc.instructions if ins.mnemonic == "ld"]
+        self.assertEqual(loads, [
+            ("hl", "CONTEXT"), ("de", "0 + (SNAPSHOT + 2)"),
+            ("hl", "0 + (SNAPSHOT + 2)"), ("de", "CONTEXT"),
+        ])
+
+    def test_guard_rejects_register_arguments_and_symbolic_buffer_sizes(self):
+        with self.assertRaisesRegex(ExxError, "guard argument window must be a constant expression"):
+            compile_source("draw(window → E) clobbers(any) { keep(window_map(window)) {} }",
+                           interfaces=self.interface)
+        with self.assertRaisesRegex(ExxError, "guard buffer size must be a compile-time integer"):
+            compile_source("""
+                guard scratch(const size) stack(size, bytes → IX) { save {} restore {} }
+                draw() { keep(scratch(BUFFER_SIZE)) {} }
+            """)
+
     def test_guard_rejects_restoration_that_clobbers_a_result(self):
         with self.assertRaisesRegex(ExxError, "guard restoration would overwrite live B"):
             compile_source("""

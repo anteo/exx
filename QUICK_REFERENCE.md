@@ -109,8 +109,9 @@ Check the listing when opcode choice, flags, size or timing matter.
   on every exit. Initialize bytes before reading them.
 - `guard window_map(const window) { save { … } restore { … } }` defines
   a reusable save in an EXX source or `.abi`. `keep(window_map(1), window_map(3))`
-  restores in reverse order on every exit. Use tracked stack operations in the
-  sections and preserve any return registers in `restore`.
+  restores in reverse order on every exit. Guard arguments can use assembler
+  symbols such as `BUFFER_ADDR`. Use tracked stack operations in the sections
+  and preserve any return registers in `restore`.
 - `guard map_window(const window) stack(6, snapshot → IX) { … }` reserves
   a separate buffer for each activation. `snapshot` points to the same
   buffer in `save` and `restore`. EXX frees it after `restore`.

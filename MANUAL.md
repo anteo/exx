@@ -2393,9 +2393,11 @@ Manual pushes and pops inside the block must balance above its saved words.
 ### 6.2 User-defined saves
 
 Declare `guard name(const parameter) { save { … } restore { … } }` at file
-scope in an EXX source or shared ABI. Pass compile-time integers to guard
-calls in `keep`. The same values are visible in both sections. Register
-aliases declared within a section are local to it.
+scope in an EXX source or shared ABI. Guard calls in `keep` accept constant
+expressions, including assembler symbols such as `BUFFER_ADDR`. The same
+values are visible in both sections. A guard parameter used as a stack size
+or an unroll count must resolve to an integer during EXX translation.
+Register aliases declared within a section are local to it.
 
 ```text
 extern (D, E) read_window(window → A) clobbers(AF, BC, HL)

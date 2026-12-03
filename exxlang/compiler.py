@@ -1299,8 +1299,8 @@ class Lowering:
         constants = {}
         for name, expr in zip(guard.params, call.args):
             operand = self.operand(expr)
-            if operand.kind != "imm" or not operand.text.lstrip("-").isdecimal():
-                raise ExxError(expr.line, f"guard argument {name} must be a compile-time integer")
+            if operand.kind != "imm":
+                raise ExxError(expr.line, f"guard argument {name} must be a constant expression")
             constants[name] = operand
         saved = GuardSave(len(self.steps), guard, source, constants)
         if guard.buffer is not None:
