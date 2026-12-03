@@ -7,7 +7,8 @@
 [ (type_name) (binding_type) ] @type
 
 [ "if" "else" "do" "while" "repeat" "unroll" "break" "goto" "return" "keep"
-  "extern" "type" "data" "field" "layout" "struct" "const" "origin" "use" "frame" "stack" "clobbers" "asm" "via" ] @keyword
+  "extern" "type" "data" "field" "layout" "struct" "const" "guard" "save" "restore"
+  "origin" "use" "frame" "stack" "clobbers" "asm" "via" ] @keyword
 
 [ (arrow) (assignment_operator) (postfix_operator) "→" "←" "->" "=" "++" "--" "+" "-" "*" "!" "~" "$"
   "&" "|" "^" "&&" "||" "<<" ">>" "==" "!=" "<" "<=" ">" ">=" "?" ] @operator
@@ -18,6 +19,8 @@
 (external_procedure name: (identifier) @function)
 (call_macro name: (identifier) @function.macro)
 (procedure_type name: (identifier) @type)
+(guard_declaration name: (identifier) @function)
+(guard_parameter name: (identifier) @variable.parameter)
 (call function: (_) @function)
 (parameter name: (identifier) @variable.parameter)
 (flag_result_alias name: (identifier) @variable)

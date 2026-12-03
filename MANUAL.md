@@ -1979,6 +1979,41 @@ EXX reports an error if it cannot prove that restoring a pair preserves a live r
 argument. For example, when returning A, place `return 5` after `keep(AF)` to return the new value.
 Manual pushes and pops inside the block must balance above its saved words.
 
+### User-defined saves
+
+Declare `guard name(const parameter) { save { … } restore { … } }` at file
+scope in an EXX source or shared ABI. Pass compile-time integers to guard
+calls in `keep`. The same values are visible in both sections. Register
+aliases declared within a section are local to it.
+
+```text
+extern (D, E) read_window(window → A) clobbers(AF, BC, HL)
+extern write_window(window → B, entry → DE) clobbers(AF, BC)
+extern A draw() clobbers(F)
+
+guard window_map(const window) {
+    save {
+        (D, E) = read_window(A = window)
+        push(DE)
+    }
+    restore {
+        pop(DE)
+        keep(AF) { write_window(B = window, DE) }
+    }
+}
+
+A draw_with_saved_windows() clobbers(BC, DE, HL, F) {
+    keep(window_map(1), window_map(3)) { return draw() }
+}
+```
+
+Save sections run in list order and restore sections run in reverse order
+on every exit from `keep`, including `return`, `break` and `goto`. A call in a
+return runs before restoration. The restore section must consume exactly the
+words left by its save section and preserve the return values. Within a guard
+section use EXX stack operations and ordinary procedure calls. Inline ASM,
+`via` calls, nested guards, `return`, labels and `goto` are unavailable there.
+
 ### Local stack buffers
 
 `stack(size, name → register) { … }` reserves uninitialized bytes for the

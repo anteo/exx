@@ -139,6 +139,15 @@ class AbiUse:
 
 
 @dataclass(frozen=True)
+class Guard:
+    name: str
+    params: tuple[str, ...]
+    save: tuple[Stmt, ...]
+    restore: tuple[Stmt, ...]
+    line: int
+
+
+@dataclass(frozen=True)
 class Program:
     procs: tuple[Proc, ...]
     data: tuple[DataSymbol, ...] = ()
@@ -150,3 +159,4 @@ class Program:
     origins: tuple[Origin, ...] = ()
     uses: tuple[AbiUse, ...] = ()
     procedure_types: tuple[Proc, ...] = ()
+    guards: tuple[Guard, ...] = ()

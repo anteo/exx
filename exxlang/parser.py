@@ -5,7 +5,7 @@ import re
 
 from .diagnostics import ExxError
 from .syntax import (
-    AbiUse, AsmBlock, BitRange, Constant, DataSymbol, Expr, Field, Layout, MacroCall, Origin, Param, Proc, Program,
+    AbiUse, AsmBlock, BitRange, Constant, DataSymbol, Expr, Field, Guard, Layout, MacroCall, Origin, Param, Proc, Program,
     RegisterBinding, StackAllocation, Stmt, Struct,
 )
 from .tokenizer import Token, tokenize
@@ -105,6 +105,7 @@ class _Parser:
         origins = []
         uses = []
         procedure_types = []
+        guards = []
         self._skip_separators()
         while self.token.kind != "eof":
             line = self.token.line
@@ -114,6 +115,8 @@ class _Parser:
                 data.append(self._data(is_extern))
             elif not is_extern and self._accept("type"):
                 procedure_types.append(self._procedure(True, line, is_type=True))
+            elif not is_extern and self.token.value == "guard" and following.kind == "name":
+                guards.append(self._guard())
             elif not is_extern and self.token.value == "field" and (following.kind == "name" or following.value == "{"):
                 self._advance()
                 self._declaration_group(lambda: self._field_entry(fields))
@@ -142,7 +145,31 @@ class _Parser:
                 procs.append(self._procedure(is_extern, line))
             self._skip_separators()
         return Program(tuple(procs), tuple(data), tuple(fields), tuple(assembly), tuple(layouts), tuple(structs),
-                       tuple(constants), tuple(origins), tuple(uses), tuple(procedure_types))
+                       tuple(constants), tuple(origins), tuple(uses), tuple(procedure_types), tuple(guards))
+
+    def _guard(self) -> Guard:
+        start = self._expect("guard")
+        name = self._expect_name().value
+        self._expect("(")
+
+        def parameter():
+            self._expect("const")
+            return self._expect_name().value
+
+        params = self._list_tail(parameter)
+        self._skip_newlines()
+        self._expect("{")
+        self._skip_separators()
+        self._expect("save")
+        self._skip_newlines()
+        save = self._block()
+        self._skip_separators()
+        self._expect("restore")
+        self._skip_newlines()
+        restore = self._block()
+        self._skip_separators()
+        self._expect("}")
+        return Guard(name, params, save, restore, start.line)
 
     def _abi_use(self) -> AbiUse:
         token = self.token
@@ -421,8 +448,8 @@ class _Parser:
             return Stmt("return", token.line, result)
         target = self._expression()
         if target.kind == "call" and target.value == "keep" and self._accept_after_newlines("{"):
-            if not target.args or any(arg.kind != "name" for arg in target.args):
-                raise ExxError(token.line, "keep requires register pairs or their aliases")
+            if not target.args or any(arg.kind not in ("name", "call") for arg in target.args):
+                raise ExxError(token.line, "keep requires register pairs, their aliases or guard calls")
             return Stmt("keep", token.line, target, body=self._block_contents())
         if self._accept("→"):
             aliases = self._binding_names(target)

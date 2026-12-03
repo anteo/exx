@@ -6,12 +6,12 @@ import operator
 
 from .abi import AbiImports
 from .diagnostics import ExxError, declaration_conflict
-from .flow import Flow
+from .flow import Flow, GuardBoundary
 from .parser import parse
 from .ir import BitField, Directive, Instruction, Operand, RegisterAlias, StaticData, TargetError
 from .layouts import LayoutTable, SCALAR_WIDTHS as _SCALAR_WIDTHS
 from .registry import platforms
-from .syntax import BitRange, Expr, Stmt
+from .syntax import BitRange, Expr, Guard, Stmt
 
 
 _BINARY = {"+": operator.add, "-": operator.sub, "*": operator.mul, "^": operator.xor,
@@ -58,6 +58,7 @@ class Step:
     alias_relocated: RegisterAlias | None = None
     alias_outputs: tuple[tuple[RegisterAlias, frozenset[str]], ...] = ()
     alias_write_scope: frozenset[str] = frozenset()
+    guard_boundary: GuardBoundary | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,14 @@ class StackSave:
     slot: int
     register: Operand
     area_size: int = 0
+
+
+@dataclass(frozen=True)
+class GuardSave:
+    slot: int
+    declaration: Guard
+    source: object
+    constants: dict[str, Operand]
 
 
 def parts(cpu, names):
@@ -150,6 +159,7 @@ class Declarations:
     constants: dict = field(default_factory=dict)
     constant_values: dict = field(default_factory=dict)
     signature_sources: dict = field(default_factory=dict)
+    guards: dict = field(default_factory=dict)
 
     def data_address(self, symbol, externals):
         if symbol.kind != "name" or symbol.value not in self.data:
@@ -428,7 +438,7 @@ def collect_signatures(cpu, program, declarations, source, *, interface=False):
             raise declaration_conflict(proc.line, f"{proc.name} is declared as a procedure type",
                                        *declarations.declaration_site(proc.name))
         if interface and proc.body is not None:
-            raise ExxError(proc.line, "a shared ABI file may only contain extern, type, struct, layout, field and const declarations")
+            raise ExxError(proc.line, "a shared ABI file may only contain extern, type, struct, layout, field, const and guard declarations")
         if proc.name.lower().startswith("exx__"):
             raise ExxError(proc.line, "the exx__ prefix is reserved for generated labels")
         validate_signature(cpu, proc, declarations)
@@ -447,6 +457,36 @@ def collect_signatures(cpu, program, declarations, source, *, interface=False):
         found[proc.name] = effective
         if previous is None or proc.body is not None:
             declarations.signature_sources[proc.name] = source
+
+
+def collect_guards(cpu, declarations, units):
+    def validate_hook(statements):
+        for stmt in statements:
+            if stmt.kind in ("return", "goto", "label", "asm"):
+                raise ExxError(stmt.line, f"{stmt.kind} is not allowed in a guard hook")
+            if stmt.kind == "keep" and any(arg.kind == "call" for arg in stmt.value.args):
+                raise ExxError(stmt.line, "guard hooks can only keep register pairs")
+            validate_hook(stmt.body)
+            validate_hook(stmt.otherwise)
+
+    for source, program in units:
+        for guard in program.guards:
+            try:
+                previous = declarations.guards.get(guard.name)
+                site = (previous[0].line, previous[1]) if previous else declarations.declaration_site(guard.name)
+                if site:
+                    raise declaration_conflict(guard.line, f"conflicting guard {guard.name}", *site)
+                if len(set(guard.params)) != len(guard.params):
+                    raise ExxError(guard.line, f"duplicate constant parameter in guard {guard.name}")
+                for name in guard.params:
+                    if cpu.register(name):
+                        raise ExxError(guard.line, f"invalid guard parameter {name}")
+                validate_hook(guard.save)
+                validate_hook(guard.restore)
+            except ExxError as error:
+                error.source = source
+                raise
+            declarations.guards[guard.name] = (guard, source)
 
 
 class Lowering:
@@ -470,6 +510,8 @@ class Lowering:
         self.frame_active = False
         self.local_labels = {}
         self.scope = ()
+        self.guard_constants = {}
+        self.guard_site = None
         self.writable = parts(cpu, proc.outputs + proc.clobbers)
 
     def label(self):
@@ -491,7 +533,8 @@ class Lowering:
                               and "keep_slot" not in effects)
             if writes_frame or replaces_frame:
                 raise ExxError(line, f"cannot modify active frame register {frame}")
-        self.steps.append(Step(replace(ins, source_offset=self.position, unroll_iteration=self.unroll_iteration),
+        position, line = self.guard_site or (self.position, line)
+        self.steps.append(Step(replace(ins, source_offset=position, unroll_iteration=self.unroll_iteration),
                                line, kills, **effects))
 
     def read_alias(self, operand, line):
@@ -627,6 +670,8 @@ class Lowering:
 
     def resolve_operand(self, expr, width=0, *, read_alias=True):
         if expr.kind == "name":
+            if expr.value in self.guard_constants:
+                return self.guard_constants[expr.value]
             name, *path = expr.value.split(".")
             if name in self.stack_args:
                 return self.stack_operand(self.stack_args[name], path, expr.line)
@@ -893,6 +938,8 @@ class Lowering:
             return
         if callee is None:
             raise ExxError(expr.line, f"undeclared procedure {expr.value}")
+        if self.guard_site is not None and callee.via is not None:
+            raise ExxError(expr.line, "guard hooks require calls with tracked stack effects")
         name = expr.value
         register_args, stack_fragments = self.bind_call_arguments(expr, callee)
         ready = parts(self.cpu, (location.text for arg, _, location in register_args
@@ -921,7 +968,8 @@ class Lowering:
             self.read_alias(address, expr.line)
         elif callee.body is None and callee.via is None:
             self.externals.add(callee.name)
-        jump = tail and callee.via is None and not cleanup and not any(save.area_size for save in self.kept_words)
+        jump = (tail and callee.via is None and not cleanup
+                and not any(isinstance(save, GuardSave) or save.area_size for save in self.kept_words))
         if jump:
             self.restore_kept(0, expr.line, ready)
         outputs = parts(self.cpu, callee.outputs)
@@ -1029,7 +1077,8 @@ class Lowering:
             flags.add(flag.text)
             if result.kind == "flag_binding":
                 name = result.value
-                if name in aliases or name in self.aliases or name in self.stack_args or self.cpu.resources(name):
+                if (name in aliases or name in self.aliases or name in self.stack_args
+                        or name in self.guard_constants or self.cpu.resources(name)):
                     raise ExxError(result.line, f"invalid binding {name} → {flag.text}")
                 aliases[name] = RegisterAlias(name, flag.text, None, self.cpu.resources(flag.text))
 
@@ -1142,14 +1191,61 @@ class Lowering:
     def keep(self, stmt):
         depth = len(self.kept_words)
         for arg in stmt.value.args:
-            self.save_word(self.operand(arg, read_alias=False), arg.line)
+            if arg.kind == "call":
+                self.save_guard(arg)
+            else:
+                self.save_word(self.operand(arg, read_alias=False), arg.line)
         self.block(stmt.body)
         self.position = stmt.end
         self.restore_kept(depth, stmt.line)
         del self.kept_words[depth:]
 
+    def save_guard(self, call):
+        declaration = self.declarations.guards.get(call.value)
+        if declaration is None:
+            raise ExxError(call.line, f"unknown guard {call.value}")
+        guard, source = declaration
+        if len(call.args) != len(guard.params):
+            raise ExxError(call.line, f"guard {guard.name} expects {len(guard.params)} arguments")
+        constants = {}
+        for name, expr in zip(guard.params, call.args):
+            operand = self.operand(expr)
+            if operand.kind != "imm" or not operand.text.lstrip("-").isdecimal():
+                raise ExxError(expr.line, f"guard argument {name} must be a compile-time integer")
+            constants[name] = operand
+        saved = GuardSave(len(self.steps), guard, source, constants)
+        self.guard_boundary("save_start", saved, call.line)
+        self.guard_hook(saved, guard.save, call.line)
+        self.guard_boundary("save_end", saved, call.line)
+        self.kept_words.append(saved)
+
+    def guard_boundary(self, phase, save, line, live=frozenset()):
+        self.emit(Instruction("guard_boundary"), line, guard_boundary=GuardBoundary(phase, save.slot, live))
+
+    def guard_hook(self, save, statements, line):
+        aliases, stack_args, layouts, loops, position = (
+            self.aliases, self.stack_args, self.layouts, self.loop_exits, self.position)
+        self.aliases, self.stack_args, self.layouts, self.loop_exits = {}, {}, {}, []
+        self.guard_constants = save.constants
+        self.guard_site = (position, line)
+        try:
+            self.block(statements)
+        except ExxError as error:
+            error.source = save.source
+            raise
+        finally:
+            self.aliases, self.stack_args, self.layouts, self.loop_exits, self.position = (
+                aliases, stack_args, layouts, loops, position)
+            self.guard_constants = {}
+            self.guard_site = None
+
     def restore_kept(self, depth, line, live=frozenset()):
         for save in reversed(self.kept_words[depth:]):
+            if isinstance(save, GuardSave):
+                self.guard_boundary("restore_start", save, line, live)
+                self.guard_hook(save, save.declaration.restore, line)
+                self.guard_boundary("restore_end", save, line, live)
+                continue
             slot, reg = save.slot, save.register
             if save.area_size:
                 *prefix, last = self.cpu.adjust_call_stack(save.area_size)
@@ -1160,7 +1256,8 @@ class Lowering:
 
     def stack_allocation(self, stmt):
         binding = stmt.value.binding
-        if binding.name in self.aliases or binding.name in self.stack_args or self.cpu.resources(binding.name):
+        if (binding.name in self.aliases or binding.name in self.stack_args
+                or binding.name in self.guard_constants or self.cpu.resources(binding.name)):
             raise ExxError(stmt.line, f"invalid binding {binding.name} → {binding.register}")
         operand = self.operand(stmt.value.size)
         if operand.kind != "imm" or not operand.text.lstrip("-").isdecimal():
@@ -1240,7 +1337,7 @@ class Lowering:
         if stmt.kind == "bind":
             for binding in stmt.value:
                 name, reg, type_name = binding.name, binding.register, binding.type_name
-                if (name in self.aliases or name in self.stack_args or self.cpu.resources(name)
+                if (name in self.aliases or name in self.stack_args or name in self.guard_constants or self.cpu.resources(name)
                         or not self.cpu.register(reg)):
                     raise ExxError(stmt.line, f"invalid binding {name} → {reg}")
                 self.declarations.validate_register_type(self.cpu, type_name, reg, stmt.line)
@@ -1358,7 +1455,7 @@ class Lowering:
                     queue.append(dest)
         code = []
         for index, step in enumerate(self.steps):
-            if step.instruction.mnemonic == "alias":
+            if step.instruction.mnemonic in ("alias", "guard_boundary"):
                 continue
             # Even unreachable raw assembly may define symbols or assembler directives.
             if index not in states and step.instruction.mnemonic != "asm":
@@ -1411,6 +1508,7 @@ def compile_source(source: str, *, platform=None, interfaces=(), source_path=Non
             error.source = path
             raise
     collect_signatures(cpu, program, declared, source_path)
+    collect_guards(cpu, declared, (*parsed_interfaces, (source_path, program)))
     data = tuple(lower_data(symbol, declared, cpu) for symbol in program.data if symbol.initializer is not None)
     directives = [Directive(c.name, declared.constant_values[c.name].text, c.start) for c in program.constants]
     directives.extend(Directive(None, declared.require_constant(origin.value, cpu).text, origin.start)

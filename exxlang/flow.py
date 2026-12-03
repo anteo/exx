@@ -36,6 +36,13 @@ class StackSlot:
         return replace(self, values=tuple(a.meet(b) for a, b in zip(self.values, other.values)))
 
 
+@dataclass(frozen=True)
+class GuardBoundary:
+    phase: str
+    slot: int
+    live: frozenset[str] = frozenset()
+
+
 @dataclass
 class Flow:
     registers: dict
@@ -55,6 +62,8 @@ class Flow:
         return Flow(registers, stack)
 
     def advance(self, step, layout, protected, exit_path):
+        if step.guard_boundary is not None:
+            return self.cross_guard_boundary(step.guard_boundary, layout, step.line)
         ins = step.instruction
         reads = step.alias_read[1] if step.alias_read is not None else ins.reads
         missing = [name for name in reads
@@ -158,3 +167,26 @@ class Flow:
             names = sorted({protected[c] for c in displaced})
             raise ExxError(step.line, f"undeclared clobber: {', '.join(names)}")
         return Flow(registers, stack)
+
+    def cross_guard_boundary(self, boundary, layout, line):
+        phase, slot, live = boundary.phase, boundary.slot, boundary.live
+        marker = StackSlot((), slot)
+        if phase in ("save_start", "save_end"):
+            return Flow(self.registers, self.stack + (marker,))
+        if not self.stack or self.stack[-1] != marker:
+            raise ExxError(line, "guard restore must consume exactly the words supplied by its save block")
+        registers = self.registers.copy()
+        if phase == "restore_start":
+            for name in live:
+                for cell in layout[name]:
+                    value = registers[cell]
+                    registers[cell] = replace(value, saved=value.saved | {(slot, cell)})
+        else:
+            for name in sorted(live):
+                if any((slot, cell) not in registers[cell].saved for cell in layout[name]):
+                    raise ExxError(line, f"guard restoration would overwrite live {name}")
+            for cell, value in registers.items():
+                remaining = frozenset(tag for tag in value.saved if tag[0] != slot)
+                if remaining != value.saved:
+                    registers[cell] = replace(value, saved=remaining)
+        return Flow(registers, self.stack[:-1])

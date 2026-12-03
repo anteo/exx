@@ -96,6 +96,10 @@ Check the listing when opcode choice, flags, size or timing matter.
 - `stack(7, sample → IX) { … }` binds a local seven-byte stack buffer to
   HL, IX or IY. The block releases the buffer and restores the register
   on every exit. Initialize bytes before reading them.
+- `guard window_map(const window) { save { … } restore { … } }` defines
+  a reusable save in an EXX source or `.abi`. `keep(window_map(1), window_map(3))`
+  restores in reverse order on every exit. Use tracked stack operations in the
+  sections and preserve any return registers in `restore`.
 - `A = *ptr` loads an indirect byte. `B = ptr[3]` needs IX or IY.
   For a typed register pointer, use `context->field` or `context->outer.inner`.
   A word field loads into BC, DE or HL as two byte operations.

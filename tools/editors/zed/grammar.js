@@ -15,7 +15,7 @@ module.exports = grammar({
   rules: {
     source_file: $ => repeat(choice($.procedure, $.external_procedure, $.procedure_type,
       $.data_declaration, $.field_declaration, $.layout_declaration, $.struct_declaration,
-      $.constant_declaration, $.origin_declaration, $.abi_use, $.assembly, ';')),
+      $.constant_declaration, $.guard_declaration, $.origin_declaration, $.abi_use, $.assembly, ';')),
 
     procedure: $ => seq($._signature, optional($.frame), optional($.clobbers), $.block),
     external_procedure: $ => seq('extern', $._signature, optional($.clobbers), optional($.call_macro)),
@@ -66,6 +66,10 @@ module.exports = grammar({
     constant_declaration: $ => seq('const', choice($.constant_entry,
       seq('{', repeat(choice($.constant_entry, ',', ';')), '}'))),
     constant_entry: $ => seq(field('name', $.identifier), '=', $._expression),
+    guard_declaration: $ => seq('guard', field('name', $.identifier),
+      '(', commaSep($.guard_parameter), ')', '{', optional(';'), 'save', $.block,
+      optional(';'), 'restore', $.block, optional(';'), '}'),
+    guard_parameter: $ => seq('const', field('name', $.identifier)),
     origin_declaration: $ => seq('origin', $._expression),
     abi_use: $ => seq('use', choice($.abi_path, seq('{', repeat(choice($.abi_path, ',', ';')), '}'))),
     abi_path: _ => /"([^"\\\r\n]|\\["\\])*"/,
@@ -85,7 +89,7 @@ module.exports = grammar({
       seq('do', $.block, 'while', '(', $._expression, ')'),
       seq('unroll', '(', field('count', $._expression), ')', $.block),
     ),
-    keep_statement: $ => seq('keep', $.name_list, $.block),
+    keep_statement: $ => seq('keep', '(', commaSep(choice($._location, $.call)), ')', $.block),
     stack_statement: $ => seq('stack', '(', field('size', $._expression), ',',
       field('name', $.identifier), '→', field('register', $._location), ')', $.block),
     label: $ => seq(field('name', $.identifier), ':'),

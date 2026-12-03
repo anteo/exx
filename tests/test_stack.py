@@ -5,6 +5,70 @@ from exxlang.diagnostics import ExxError
 from exxlang.emit import emit
 
 
+class GuardTests(unittest.TestCase):
+    interface = [("window.abi", """
+        extern (D, E) read_window(window → A) clobbers(AF, BC, HL)
+        extern write_window(window → B, entry → DE) clobbers(AF, BC)
+        guard window_map(const window) {
+            save {
+                (D, E) = read_window(A = window)
+                push(DE)
+            }
+            restore {
+                pop(DE)
+                keep(AF) { write_window(B = window, DE) }
+            }
+        }
+    """)]
+
+    def test_imported_guards_restore_in_reverse_order_on_early_return(self):
+        proc, = compile_source("""
+            const FIRST = 1
+            A draw() clobbers(BC, DE, HL, F) {
+                keep(window_map(FIRST), window_map(3)) { return 7 }
+            }
+        """, interfaces=self.interface)
+        loads = [ins.operands for ins in proc.instructions if ins.mnemonic == "ld"]
+        self.assertEqual(loads, [("a", "1"), ("a", "3"), ("a", "7"), ("b", "3"), ("b", "1")])
+
+    def test_return_call_runs_before_guard_restoration(self):
+        assembly = emit(compile_source("""
+            extern A paint()
+            A draw() clobbers(BC, DE, HL, F) {
+                keep(window_map(1)) { return paint() }
+            }
+        """, interfaces=self.interface), "asm")
+        self.assertIn("call paint\n    pop de\n    push af\n    ld b, 1\n    call write_window\n    pop af\n    ret", assembly)
+
+    def test_guard_rejects_restoration_that_clobbers_a_result(self):
+        with self.assertRaisesRegex(ExxError, "guard restoration would overwrite live B"):
+            compile_source("""
+                BC draw() clobbers(AF, DE, HL) {
+                    keep(window_map(1)) { return 7 }
+                }
+            """, interfaces=self.interface)
+
+    def test_guard_stack_words_are_scoped_and_balanced(self):
+        for contents, diagnostic in (
+            ("guard saved() { save { push(DE) } restore {} }\nf() { keep(saved()) {} }",
+             "guard restore must consume exactly"),
+            ("guard saved() { save { push(DE) } restore { pop(DE) } }\n"
+             "f() { keep(saved()) { pop(DE) } }", "above the keep save"),
+            ("guard saved() { save {} restore { pop(DE) } }\n"
+             "f() { push(DE); keep(saved()) {}; pop(DE) }", "above the keep save"),
+        ):
+            with self.subTest(contents=contents), self.assertRaisesRegex(ExxError, diagnostic):
+                compile_source(contents)
+
+    def test_goto_and_break_leave_a_guard_in_lifo_order(self):
+        for control in ("keep(saved()) { goto done }; done:", "while (flag) { keep(saved()) { break } }"):
+            with self.subTest(control=control):
+                proc, = compile_source("guard saved() { save { push(DE) } restore { pop(DE) } }\n"
+                                       f"f(flag → Z) {{ {control} }}")
+                stack = [ins.mnemonic for ins in proc.instructions if ins.mnemonic in ("pop", "push")]
+                self.assertEqual(stack, ["push", "pop"])
+
+
 class StackArgumentTests(unittest.TestCase):
     def test_compact_and_explicit_stack_abi_match(self):
         definitions = """
