@@ -98,6 +98,28 @@ prepare() clobbers(HL, DE, BC) {
 }
 ```
 
+#### Default arguments
+
+Write `name → REG = constant` for a trailing parameter in an untyped data
+register. The value must be a compile-time integer that fits the register.
+You can use a literal, a `const` declaration or integer arithmetic. Every
+parameter after the first default must also supply a default.
+
+```text
+extern (CF, A, DE) rst8_con_write(buffer → HL, limit → DE = 0)
+    clobbers(F, AF', BC', DE', HL') via RST8_CALL(RST8_CON_WRITE)
+
+(CF, A, DE) print_text(buffer → HL) clobbers(F, AF', BC', DE', HL') {
+    return rst8_con_write(buffer)
+}
+```
+
+The caller emits `ld de, 0` before the macro call. An explicit argument such
+as `rst8_con_write(buffer, DE = 80)` supplies its own limit. Defaults can be
+declared in a procedure definition, an `extern` or a shared `.abi` file.
+Declarations of the same procedure share their defaults and must agree on
+any default they both specify.
+
 ### Packed stack parameters
 
 A typed parameter without a register binding occupies a stack slot. EXX starts

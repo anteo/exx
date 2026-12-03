@@ -28,7 +28,7 @@ module.exports = grammar({
     parameter: $ => seq(field('name', $.identifier), choice(
       seq($.arrow, $._location),
       seq($._type_annotation, optional(seq($.arrow, choice($._location, $.stack_slot)))),
-    )),
+    ), optional(seq('=', field('default', $._expression)))),
     stack_slot: $ => seq('stack', '[', $.number, ']'),
     frame: $ => seq('frame', '(', $.identifier, ')'),
     _type_annotation: $ => seq(':', field('type', choice($.builtin_type, $.type_name))),

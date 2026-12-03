@@ -32,6 +32,19 @@ poll(ready → Z) { if (ready) update() }
         self.assertIn("    jp nz, exx__poll_", assembly)
         self.assertIn("    UPDATE\n", assembly)
 
+    def test_imported_rst8_macro_loads_an_omitted_register_argument(self):
+        abi = "extern (CF, A, DE) rst8_con_write(buffer → HL, limit → DE = 0) via RST8_CALL(RST8_CON_WRITE)"
+        source = """(CF, A, DE) print_text(buffer → HL) {
+    return rst8_con_write(buffer)
+}
+(CF, A, DE) print_bounded(buffer → HL, length → DE) {
+    return rst8_con_write(buffer, length)
+}
+"""
+        assembly = emit(compile_source(source, interfaces=[("console.abi", abi)]), "sjasmplus")
+        self.assertIn("print_text:\n    ld de, 0\n    RST8_CALL RST8_CON_WRITE\n    ret\n", assembly)
+        self.assertIn("print_bounded:\n    RST8_CALL RST8_CON_WRITE\n    ret\n", assembly)
+
     def test_macro_calls_check_inputs_outputs_and_clobbers(self):
         declaration = "extern A fetch(index → D) clobbers(BC) via FETCH(rom.target, 8)\n"
         for source, message in (

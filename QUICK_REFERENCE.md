@@ -38,6 +38,9 @@ extern (CF, A) probe(window → B, context: CTX → IX) clobbers(HL, F)
   For `extern draw(mode → HL, pages → DE)`, use `draw(HL = 0, D = 5, E = 0)`
   to fill DE byte by byte. For `extern pages(first → D, second → E)`, use
   `pages(DE)` to pass both bytes together. These forms apply to BC, DE and HL.
+- Use `extern write(buffer → HL, limit → DE = 0)` to give a trailing,
+  untyped data register a compile-time integer default. `write(buffer)`
+  loads `DE = 0` at the call site. `write(buffer, DE = 80)` supplies another limit.
 - Append `via MACRO` to an `extern` to emit `MACRO procedure_name` at a
   checked call site. `via MACRO(SYMBOL, 8)` supplies explicit assembler
   operands. `return callee(...)` calls the macro and then returns.

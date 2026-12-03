@@ -283,7 +283,10 @@ class _Parser:
         params = []
         if not self._accept(")"):
             while True:
-                params.append(self._parameter())
+                param = self._parameter()
+                if self._accept("="):
+                    param = replace(param, default=self._expression())
+                params.append(param)
                 if self._accept(")"):
                     break
                 self._expect(",")

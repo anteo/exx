@@ -35,6 +35,16 @@ class InterfaceTests(unittest.TestCase):
             compile_source("(A?, HL) read(arg: CTX → IX) clobbers(DE) {}",
                            interfaces=self.interface)
 
+    def test_register_default_is_inherited_from_abi(self):
+        _, caller = compile_source("sample(limit → DE) {}\nf() clobbers(DE) { sample() }",
+                                   interfaces=[("sample.abi", "extern sample(limit → DE = 5)")])
+        self.assertEqual(caller.instructions[0].operands, ("de", "5"))
+
+    def test_rejects_conflicting_defaults(self):
+        with self.assertRaisesRegex(ExxError, r"conflicting default for sample\.limit"):
+            compile_source("sample(limit → DE = 6) {}",
+                           interfaces=[("sample.abi", "extern sample(limit → DE = 5)")])
+
     def test_layout_checks_apply_to_raw_register_and_local_alias(self):
         for layout in ("", ": OTHER"):
             for arg in ("IX", "another", "src"):

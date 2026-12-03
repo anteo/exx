@@ -284,6 +284,44 @@ class CompilerTests(unittest.TestCase):
             ("call", ("display",)), ("ret", ()),
         ])
 
+    def test_omitted_register_arguments_load_defaults_and_explicit_arguments_win(self):
+        _, caller = compile_text("""
+            const DEFAULT_LIMIT = 1 << 8
+            sample(buffer → HL, limit → DE = DEFAULT_LIMIT, mode → B = 2) {}
+            caller(buffer → HL) clobbers(DE, B) {
+                sample(buffer)
+                sample(buffer, DE = 3, B = 4)
+            }
+        """)
+        self.assertEqual(instructions(caller), [
+            ("ld", ("de", "256")), ("ld", ("b", "2")), ("call", ("sample",)),
+            ("ld", ("de", "3")), ("ld", ("b", "4")), ("call", ("sample",)), ("ret", ()),
+        ])
+
+    def test_default_invalidates_a_caller_alias_relocated_to_its_register(self):
+        with self.assertRaisesRegex(ExxError, "register alias value is stale in DE"):
+            compile_text("""
+                extern sample(limit → DE = 7)
+                HL caller(value → HL) clobbers(DE) {
+                    DE ← value
+                    sample()
+                    return value
+                }
+            """)
+
+    def test_parameter_default_diagnostics(self):
+        for source, diagnostic in (
+            ("extern sample(limit → DE = 0, buffer → HL)", "required parameter buffer follows"),
+            ("extern sample(limit: u16 = 0)", "require an untyped data register"),
+            ("extern sample(limit → DE = HL)", "must be a compile-time integer"),
+            ("extern sample(limit → D = 256)", "does not fit in 8 bits"),
+            ("type HANDLER(limit → DE = 0)", "procedure types cannot declare parameter defaults"),
+            ("extern sample(buffer → HL, limit → DE = 0)\nf() { sample() }", "missing required argument buffer"),
+            ("extern sample(limit → DE = 0)\nf() { sample(DE, A) }", "expects at most 1 arguments"),
+        ):
+            with self.subTest(source=source), self.assertRaisesRegex(ExxError, diagnostic):
+                compile_text(source)
+
     def test_register_pair_supplies_two_adjacent_byte_parameters(self):
         proc, = compile_text("""
             extern display(page0 → D, page1 → E, windows → BC, mode → HL)

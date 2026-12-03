@@ -56,6 +56,7 @@ class Param:
     type_name: str | None
     line: int
     stack_offset: int | None = None
+    default: Expr | None = None
 
 
 @dataclass(frozen=True)

@@ -11,7 +11,7 @@ from .parser import parse
 from .ir import BitField, Directive, Instruction, Operand, RegisterAlias, StaticData, TargetError
 from .layouts import LayoutTable, SCALAR_WIDTHS as _SCALAR_WIDTHS
 from .registry import platforms
-from .syntax import BitRange, Stmt
+from .syntax import BitRange, Expr, Stmt
 
 
 _BINARY = {"+": operator.add, "-": operator.sub, "*": operator.mul, "^": operator.xor,
@@ -319,6 +319,45 @@ def validate_signature(cpu, proc, declarations):
         names.add(p.name)
 
 
+def resolve_parameter_defaults(cpu, proc, declarations):
+    params = []
+    optional = False
+    for param in proc.params:
+        default = param.default
+        if default is None:
+            if optional:
+                raise ExxError(param.line, f"required parameter {param.name} follows a default parameter")
+            params.append(param)
+            continue
+
+        optional = True
+        register = cpu.register(param.register) if param.register is not None else None
+        if register is None or register.kind != "reg" or param.type_name is not None:
+            raise ExxError(default.line, "parameter defaults require an untyped data register")
+        try:
+            value = declarations.require_constant(default, cpu)
+            number = int(value.text)
+        except (ExxError, ValueError):
+            raise ExxError(default.line, "parameter default must be a compile-time integer") from None
+        try:
+            cpu.move(register, value)
+        except TargetError as error:
+            raise ExxError(default.line, str(error)) from None
+        params.append(replace(param, default=Expr("int", number, (), default.line)))
+    return replace(proc, params=tuple(params)) if optional else proc
+
+
+def merge_parameter_defaults(proc, previous, previous_site):
+    use_definition = proc.body is not None
+    params = []
+    for param, old in zip(proc.params, previous.params):
+        if param.default is not None and old.default is not None and param.default.value != old.default.value:
+            raise declaration_conflict(param.default.line, f"conflicting default for {proc.name}.{param.name}",
+                                       *previous_site)
+        params.append(replace(param if use_definition else old, default=param.default or old.default))
+    return replace(proc if use_definition else previous, params=tuple(params))
+
+
 def collect_procedure_types(cpu, declarations, units):
     for source, program in units:
         for signature in program.procedure_types:
@@ -333,6 +372,8 @@ def collect_procedure_types(cpu, declarations, units):
                                                *declarations.declaration_site(name))
                 if any(param.register is None for param in signature.params):
                     raise ExxError(signature.line, "procedure types require register parameters")
+                if any(param.default is not None for param in signature.params):
+                    raise ExxError(signature.line, "procedure types cannot declare parameter defaults")
             except ExxError as error:
                 error.source = source
                 raise
@@ -392,7 +433,9 @@ def collect_signatures(cpu, program, declarations, source, *, interface=False):
             raise ExxError(proc.line, "the exx__ prefix is reserved for generated labels")
         validate_signature(cpu, proc, declarations)
         proc = resolve_stack_arguments(cpu, proc, declarations)
+        proc = resolve_parameter_defaults(cpu, proc, declarations)
         previous = found.get(proc.name)
+        effective = proc
         if previous is not None:
             if abi_key(cpu, previous) != abi_key(cpu, proc):
                 raise declaration_conflict(proc.line, f"incompatible ABI for {proc.name}",
@@ -400,8 +443,9 @@ def collect_signatures(cpu, program, declarations, source, *, interface=False):
             if previous.body is not None and proc.body is not None:
                 raise declaration_conflict(proc.line, f"duplicate definition of {proc.name}",
                                            *declarations.declaration_site(proc.name))
+            effective = merge_parameter_defaults(proc, previous, declarations.declaration_site(proc.name))
+        found[proc.name] = effective
         if previous is None or proc.body is not None:
-            found[proc.name] = proc
             declarations.signature_sources[proc.name] = source
 
 
@@ -817,8 +861,16 @@ class Lowering:
                     params.popleft()
                     expected = location
             register_args.append((arg, param, expected))
-        if args or params:
+        if args or (params and params[0].default is None):
+            if callee.params and callee.params[-1].default is not None:
+                if args:
+                    raise ExxError(expr.line, f"{expr.value} expects at most {len(callee.params)} arguments")
+                raise ExxError(expr.line, f"{expr.value}: missing required argument {params[0].name}")
             raise ExxError(expr.line, f"{expr.value} expects {len(callee.params)} arguments")
+        for param in params:
+            target = Expr("name", param.register, (), expr.line)
+            arg = Expr("assign", "=", (target, replace(param.default, line=expr.line)), expr.line)
+            register_args.append((arg, param, self.cpu.register(param.register)))
         return register_args, stack_fragments
 
     def call(self, expr, targets=None, tail=False):
