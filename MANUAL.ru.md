@@ -2033,6 +2033,39 @@ A draw_with_saved_windows() clobbers(BC, DE, HL, F) {
 В секциях недоступны вставки ASM, вызовы `via`, вложенные guard, `return`,
 метки и `goto`.
 
+#### Общий стековый буфер для `save` и `restore`
+
+После параметров guard можно объявить `stack(размер, имя → регистр)`. Каждый
+вызов выделяет свой буфер перед `save` и освобождает после `restore`.
+Указатель доступен в обеих секциях. EXX сохраняет флаги при вычислении
+адреса и восстанавливает регистр указателя в конце каждой секции. Размер
+известен при трансляции и может зависеть от константного параметра guard.
+Дополнительные `push` и `pop` должны балансироваться внутри каждой секции.
+
+```text
+extern map_save(window → B, snapshot → IX) clobbers(AF, BC, DE, HL)
+extern map_restore(snapshot → IX) clobbers(AF, BC, DE, HL)
+extern (CF, A) draw()
+extern (CF, A) finish()
+
+guard map_window(const window) stack(6, snapshot → IX) {
+    save { map_save(B = window, snapshot) }
+    restore { keep(AF) { map_restore(snapshot) } }
+}
+
+(CF, A) draw_with_windows() clobbers(BC, DE, HL, F) {
+    keep(map_window(1), map_window(3)) {
+        (CF, A) = draw()
+        if (CF) return
+        (CF, A) = finish()
+    }
+}
+```
+
+При раннем возврате EXX восстанавливает окно 3 и освобождает его буфер,
+затем повторяет это для окна 1. `keep(AF)` сохраняет статус во время
+вызова `map_restore`.
+
 ### Локальные буферы на стеке
 
 `stack(размер, имя → регистр) { … }` выделяет неинициализированные байты

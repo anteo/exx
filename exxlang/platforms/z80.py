@@ -836,11 +836,20 @@ def setup_frame(frame, preserve_status):
     return _stack_address(frame, STACK_WORD_SIZE if preserve_status else 0)
 
 
-def setup_stack_area(reg, size):
+def validate_stack_area(reg, size):
     if reg is None or reg.text not in INDEX_REGISTERS | {"HL"}:
         raise TargetError("stack buffer pointer requires HL, IX or IY")
     if not 1 <= size <= 0x10000 - 2 * STACK_WORD_SIZE:
         raise TargetError("stack buffer size must be in 1..65532 bytes")
+
+
+def setup_guard_buffer(reg):
+    # The pointer register and AF are saved above the buffer at hook entry.
+    return _stack_address(reg, 2 * STACK_WORD_SIZE)
+
+
+def setup_stack_area(reg, size):
+    validate_stack_area(reg, size)
     # Form the address relative to SP after saving AF. Install it after
     # restoring AF, so every incoming flag is preserved.
     offset = STACK_WORD_SIZE - size
@@ -868,6 +877,8 @@ class Z80:
     frame_displacement = staticmethod(frame_displacement)
     setup_frame = staticmethod(setup_frame)
     setup_stack_area = staticmethod(setup_stack_area)
+    validate_stack_area = staticmethod(validate_stack_area)
+    setup_guard_buffer = staticmethod(setup_guard_buffer)
     storage_layout = STORAGE
     register = staticmethod(register)
     register_half = staticmethod(register_half)

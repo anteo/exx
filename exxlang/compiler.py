@@ -81,6 +81,8 @@ class GuardSave:
     declaration: Guard
     source: object
     constants: dict[str, Operand]
+    buffer: RegisterAlias | None = None
+    area_size: int = 0
 
 
 def parts(cpu, names):
@@ -216,9 +218,11 @@ class Declarations:
                 raise
         return self.constant_values[name]
 
-    def require_constant(self, expr, cpu, parents=()):
+    def require_constant(self, expr, cpu, parents=(), *, bindings=None):
         if expr.kind == "name":
             name = expr.value
+            if bindings is not None and name in bindings:
+                return bindings[name]
             if name in self.constants:
                 return self.evaluate_constant(name, cpu, parents)
             layout = self.layout_constant(name, expr.line)
@@ -226,7 +230,8 @@ class Declarations:
                 return layout
             if not cpu.register(name.upper()) and name.upper() not in cpu.unsupported_registers:
                 return Operand("imm", name)
-        value = constant_operand(expr, 0, lambda operand, width: self.require_constant(operand, cpu, parents))
+        value = constant_operand(expr, 0, lambda operand, width: self.require_constant(
+            operand, cpu, parents, bindings=bindings))
         if value is None:
             raise ExxError(expr.line, "expected a constant expression")
         return value
@@ -481,6 +486,10 @@ def collect_guards(cpu, declarations, units):
                 for name in guard.params:
                     if cpu.register(name):
                         raise ExxError(guard.line, f"invalid guard parameter {name}")
+                if guard.buffer is not None:
+                    name = guard.buffer.binding.name
+                    if name in guard.params or cpu.resources(name):
+                        raise ExxError(guard.line, f"invalid guard buffer binding {name}")
                 validate_hook(guard.save)
                 validate_hook(guard.restore)
             except ExxError as error:
@@ -1214,10 +1223,32 @@ class Lowering:
                 raise ExxError(expr.line, f"guard argument {name} must be a compile-time integer")
             constants[name] = operand
         saved = GuardSave(len(self.steps), guard, source, constants)
+        if guard.buffer is not None:
+            saved = self.guard_buffer(saved)
         self.guard_boundary("save_start", saved, call.line)
+        if saved.buffer is not None:
+            self.adjust_stack_area(saved.slot, saved.area_size, call.line)
         self.guard_hook(saved, guard.save, call.line)
         self.guard_boundary("save_end", saved, call.line)
         self.kept_words.append(saved)
+
+    def guard_buffer(self, save):
+        size = save.declaration.buffer.size
+        binding = save.declaration.buffer.binding
+        try:
+            value = self.declarations.require_constant(size, self.cpu, bindings=save.constants)
+            if not value.text.lstrip("-").isdecimal():
+                raise ExxError(size.line, "guard buffer size must be a compile-time integer")
+            count = int(value.text)
+            self.cpu.validate_stack_area(self.cpu.register(binding.register), count)
+        except TargetError as error:
+            diagnostic = ExxError(size.line, str(error))
+            diagnostic.source = save.source
+            raise diagnostic from error
+        except ExxError as error:
+            error.source = save.source
+            raise
+        return replace(save, area_size=count, buffer=self.register_alias(binding.name, binding.register, None))
 
     def guard_boundary(self, phase, save, line, live=frozenset()):
         self.emit(Instruction("guard_boundary"), line, guard_boundary=GuardBoundary(phase, save.slot, live))
@@ -1229,7 +1260,14 @@ class Lowering:
         self.guard_constants = save.constants
         self.guard_site = (position, line)
         try:
-            self.block(statements)
+            depth = len(self.kept_words)
+            if save.buffer is not None:
+                reg = self.cpu.register(save.buffer.register)
+                self.prepare_stack_pointer(save.buffer, self.cpu.setup_guard_buffer(reg), line)
+            self.block(statements, alias=save.buffer)
+            if save.buffer is not None:
+                self.restore_kept(depth, line)
+                self.kept_words.pop()
         except ExxError as error:
             error.source = save.source
             raise
@@ -1244,15 +1282,28 @@ class Lowering:
             if isinstance(save, GuardSave):
                 self.guard_boundary("restore_start", save, line, live)
                 self.guard_hook(save, save.declaration.restore, line)
+                if save.buffer is not None:
+                    self.adjust_stack_area(save.slot, -save.area_size, line)
                 self.guard_boundary("restore_end", save, line, live)
                 continue
             slot, reg = save.slot, save.register
             if save.area_size:
-                *prefix, last = self.cpu.adjust_call_stack(save.area_size)
-                self.target_code(prefix, line)
-                self.emit(last, line, keep_slot=slot, stack_delta=-save.area_size)
+                self.adjust_stack_area(slot, -save.area_size, line)
             ins, = self.cpu.update_intrinsic("pop", (reg,))
             self.emit(ins, line, keep_slot=slot, keep_live=live & self.cpu.resources(reg.text))
+
+    def adjust_stack_area(self, slot, size, line):
+        *prefix, last = self.cpu.adjust_call_stack(-size)
+        self.target_code(prefix, line)
+        self.emit(last, line, keep_slot=slot, stack_delta=size)
+
+    def prepare_stack_pointer(self, alias, address, line):
+        reg = self.cpu.register(alias.register)
+        self.save_word(reg, line)
+        self.save_word(self.cpu.register(self.cpu.frame_status_register), line)
+        self.target_code(address, line, outputs=(replace(reg, alias=alias),))
+        self.restore_kept(len(self.kept_words) - 1, line)
+        self.kept_words.pop()
 
     def stack_allocation(self, stmt):
         binding = stmt.value.binding
@@ -1268,11 +1319,7 @@ class Lowering:
         alias = self.register_alias(binding.name, binding.register, None)
 
         depth = len(self.kept_words)
-        self.save_word(reg, stmt.line)
-        self.save_word(self.cpu.register(self.cpu.frame_status_register), stmt.line)
-        self.target_code(address, stmt.line, outputs=(replace(reg, alias=alias),))
-        self.restore_kept(depth + 1, stmt.line)
-        self.kept_words.pop()
+        self.prepare_stack_pointer(alias, address, stmt.line)
         save = self.kept_words[depth]
         self.emit(install, stmt.line, keep_slot=save.slot, stack_delta=size)
         self.kept_words[depth] = replace(save, area_size=size)

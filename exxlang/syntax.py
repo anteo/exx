@@ -145,6 +145,7 @@ class Guard:
     save: tuple[Stmt, ...]
     restore: tuple[Stmt, ...]
     line: int
+    buffer: StackAllocation | None = None
 
 
 @dataclass(frozen=True)

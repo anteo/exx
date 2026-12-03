@@ -2014,6 +2014,39 @@ words left by its save section and preserve the return values. Within a guard
 section use EXX stack operations and ordinary procedure calls. Inline ASM,
 `via` calls, nested guards, `return`, labels and `goto` are unavailable there.
 
+#### Stack buffers shared by `save` and `restore`
+
+A guard can declare `stack(size, name → register)` after its parameters. Each
+activation reserves its own buffer before `save` and releases it after
+`restore`. The pointer is bound in both sections. EXX restores its register
+at the end of each section and preserves the flags while calculating the
+address. The size is a compile-time integer and may use a guard parameter.
+Within each section, balance any additional pushes and pops.
+
+```text
+extern map_save(window → B, snapshot → IX) clobbers(AF, BC, DE, HL)
+extern map_restore(snapshot → IX) clobbers(AF, BC, DE, HL)
+extern (CF, A) draw()
+extern (CF, A) finish()
+
+guard map_window(const window) stack(6, snapshot → IX) {
+    save { map_save(B = window, snapshot) }
+    restore { keep(AF) { map_restore(snapshot) } }
+}
+
+(CF, A) draw_with_windows() clobbers(BC, DE, HL, F) {
+    keep(map_window(1), map_window(3)) {
+        (CF, A) = draw()
+        if (CF) return
+        (CF, A) = finish()
+    }
+}
+```
+
+An early return restores window 3 and frees its buffer, then restores window
+1 and frees the other buffer. The explicit `keep(AF)` preserves the status
+across `map_restore`.
+
 ### Local stack buffers
 
 `stack(size, name → register) { … }` reserves uninitialized bytes for the

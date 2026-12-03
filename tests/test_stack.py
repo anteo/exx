@@ -68,6 +68,43 @@ class GuardTests(unittest.TestCase):
                 stack = [ins.mnemonic for ins in proc.instructions if ins.mnemonic in ("pop", "push")]
                 self.assertEqual(stack, ["push", "pop"])
 
+    def test_two_guard_buffers_survive_an_early_return(self):
+        assembly = emit(compile_source("""
+            guard scratch(const size) stack(size, bytes → IX) {
+                save { bytes[0] = 77 }
+                restore { keep(AF) { A = bytes[0] } }
+            }
+            A draw(carry → CF) {
+                keep(scratch(3), scratch(6)) {
+                    if (carry) return 7
+                    A = 4
+                }
+            }
+        """), "asm")
+        self.assertEqual(assembly.count("    dec sp\n"), 9)
+        self.assertGreaterEqual(assembly.count("    ld ix, 4\n    add ix, sp\n"), 4)
+        self.assertIn("    pop ix\n" + "    inc sp\n" * 6 + "    push ix\n", assembly)
+        self.assertIn("    pop ix\n" + "    inc sp\n" * 3 + "    ret\n", assembly)
+
+    def test_guard_buffers_are_released_by_goto_and_break(self):
+        for control in ("keep(scratch()) { goto done }; done:", "while (flag) { keep(scratch()) { break } }"):
+            with self.subTest(control=control):
+                assembly = emit(compile_source(
+                    "guard scratch() stack(5, bytes → IY) { save {} restore {} }\n"
+                    f"f(flag → Z) {{ {control} }}"), "asm")
+                self.assertEqual(assembly.count("    dec sp\n"), 5)
+                self.assertEqual(assembly.count("    inc sp\n"), 5)
+
+    def test_guard_buffer_hooks_balance_their_own_stack_operations(self):
+        with self.assertRaisesRegex(ExxError, "manual stack operations must balance"):
+            compile_source("""
+                guard scratch() stack(6, bytes → IX) {
+                    save { push(DE) }
+                    restore { pop(DE) }
+                }
+                f() { keep(scratch()) {} }
+            """)
+
 
 class StackArgumentTests(unittest.TestCase):
     def test_compact_and_explicit_stack_abi_match(self):

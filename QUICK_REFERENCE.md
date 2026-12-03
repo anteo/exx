@@ -100,6 +100,9 @@ Check the listing when opcode choice, flags, size or timing matter.
   a reusable save in an EXX source or `.abi`. `keep(window_map(1), window_map(3))`
   restores in reverse order on every exit. Use tracked stack operations in the
   sections and preserve any return registers in `restore`.
+- `guard map_window(const window) stack(6, snapshot → IX) { … }` reserves
+  a separate buffer for each activation. `snapshot` points to the same
+  buffer in `save` and `restore`. EXX frees it after `restore`.
 - `A = *ptr` loads an indirect byte. `B = ptr[3]` needs IX or IY.
   For a typed register pointer, use `context->field` or `context->outer.inner`.
   A word field loads into BC, DE or HL as two byte operations.

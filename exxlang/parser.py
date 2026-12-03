@@ -158,6 +158,8 @@ class _Parser:
 
         params = self._list_tail(parameter)
         self._skip_newlines()
+        buffer = self._stack_binding() if self.token.value == "stack" else None
+        self._skip_newlines()
         self._expect("{")
         self._skip_separators()
         self._expect("save")
@@ -169,7 +171,7 @@ class _Parser:
         restore = self._block()
         self._skip_separators()
         self._expect("}")
-        return Guard(name, params, save, restore, start.line)
+        return Guard(name, params, save, restore, start.line, buffer)
 
     def _abi_use(self) -> AbiUse:
         token = self.token
@@ -473,7 +475,13 @@ class _Parser:
         raise ExxError(token.line, "expected an assignment, binding, relocation, register update, or procedure call")
 
     def _stack_allocation(self) -> Stmt:
-        token = self._advance()
+        line = self.token.line
+        value = self._stack_binding()
+        self._skip_newlines()
+        return Stmt("stack", line, value, body=self._block())
+
+    def _stack_binding(self) -> StackAllocation:
+        self._expect("stack")
         self._expect("(")
         self._skip_newlines()
         size = self._expression()
@@ -484,9 +492,7 @@ class _Parser:
         register = self._location()
         self._skip_newlines()
         self._expect(")")
-        self._skip_newlines()
-        value = StackAllocation(size, RegisterBinding(name, register))
-        return Stmt("stack", token.line, value, body=self._block())
+        return StackAllocation(size, RegisterBinding(name, register))
 
     def _control(self) -> Stmt:
         token = self._advance()
