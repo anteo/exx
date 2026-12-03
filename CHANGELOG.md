@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.7.0
+
+### Build and CI
+
+- (clion) update EXX syntax support
+
+### Documentation
+
+- (readme) explain register control and ABI checks
+- (manual) number sections and link them from changelog
+- (manual) move branch selection details from readmes
+- (readme) add Built with Codex badge
+
+### Features
+
+- (calls) support [symbolic defaults](MANUAL.md#default-arguments)
+- (control) add [for loops](MANUAL.md#for-loops)
+- (keep) support [symbolic guard arguments](MANUAL.md#user-defined-saves)
+- (guard) expose [stack buffers in keep](MANUAL.md#stack-buffers-shared-by-save-and-restore)
+- (z80) support [zero extension into word fields](MANUAL.md#zero-extension-from-byte-to-word)
+- (z80) support [index register copies](MANUAL.md#register-pair-copies)
+
+### Fixes
+
+- (vscode) scope clobbers(any) to EXX contracts
+- (zed) respect statement boundaries across lines
+- (zed) restrict for clauses to supported operations
+
+### Other changes
+
+- (editors) add CLion plugin submodule
+
+### Performance
+
+- (z80) compact large stack buffer adjustments
+
 ## v0.6.0
 
 ### Documentation
