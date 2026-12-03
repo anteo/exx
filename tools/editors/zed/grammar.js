@@ -11,6 +11,7 @@ module.exports = grammar({
   name: 'exx',
   extras: $ => [/\s/, $.line_comment, $.block_comment],
   word: $ => $.identifier,
+  conflicts: $ => [[$._expression, $._for_operation], [$._atom, $._for_operation]],
 
   rules: {
     source_file: $ => repeat(choice($.procedure, $.external_procedure, $.procedure_type,
@@ -93,7 +94,8 @@ module.exports = grammar({
         optional(field('step', $._for_clause)), ')', $._body),
       seq('unroll', '(', field('count', $._expression), ')', $.block),
     ),
-    _for_clause: $ => choice($.assignment, $.call, $.prefix_update, $.postfix_update),
+    _for_clause: $ => choice(alias($._plain_assignment, $.assignment), $._for_operation),
+    _for_operation: $ => choice($.call, $.prefix_update, $.postfix_update, seq('(', $._for_operation, ')')),
     keep_statement: $ => seq('keep', '(', commaSep(choice($._location, $.call)), ')', $.block),
     stack_statement: $ => seq($._stack_binding, $.block),
     _stack_binding: $ => seq('stack', '(', field('size', $._expression), ',',
@@ -106,8 +108,8 @@ module.exports = grammar({
     checked_call: $ => prec.right(seq($.try_contract, $.call, repeat($._end_of_line),
       optional(seq('else', field('handler', $._body))))),
     try_contract: $ => seq('try', $.name_list),
-    assignment: $ => seq($._expression, choice(seq($.assignment_operator, $._expression),
-      seq('=', $.checked_call))),
+    assignment: $ => choice($._plain_assignment, seq($._expression, '=', $.checked_call)),
+    _plain_assignment: $ => seq($._expression, $.assignment_operator, $._expression),
     binding: $ => seq($._expression, '→', choice($._location, $.name_list)),
     relocation: $ => seq($._location, '←', field('name', $.identifier)),
     typed_binding: $ => seq(field('name', $.identifier), field('type', $.binding_type), $._location),
